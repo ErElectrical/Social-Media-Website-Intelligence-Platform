@@ -1,10 +1,13 @@
 ﻿
+using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
 using SocialWebIntelligence.Core.Entities;
+using SocialWebIntelligence.Infrastructure.Identity;
+using static Microsoft.EntityFrameworkCore.DbLoggerCategory.Database;
 
 namespace SocialWebIntelligence.Infrastructure.Data;
 
-public class SocialWebIntelligenceDbContext : DbContext
+public class SocialWebIntelligenceDbContext : IdentityDbContext<ApplicationUser>
 {
     public SocialWebIntelligenceDbContext(
         DbContextOptions<SocialWebIntelligenceDbContext> options)
@@ -19,6 +22,8 @@ public class SocialWebIntelligenceDbContext : DbContext
 
     public DbSet<WebsiteCollectionChange> WebsiteCollectionChanges =>
     Set<WebsiteCollectionChange>();
+
+    public DbSet<Client> Clients => Set<Client>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -42,11 +47,17 @@ public class SocialWebIntelligenceDbContext : DbContext
 
             entity.HasIndex(x => new
             {
+                x.ClientId,
                 x.CompanyName,
                 x.Platform,
                 x.Url
             }).IsUnique();
-        });
+
+            entity.HasOne<Client>()
+            .WithMany()
+            .HasForeignKey(x => x.ClientId)
+            .OnDelete(DeleteBehavior.Restrict);
+            });
 
         modelBuilder.Entity<WebsiteCollection>(entity =>
         {
@@ -106,6 +117,39 @@ public class SocialWebIntelligenceDbContext : DbContext
                 .OnDelete(DeleteBehavior.Cascade);
 
             entity.HasIndex(x => x.WebsiteCollectionId);
+        });
+
+        // Client company configuration
+        modelBuilder.Entity<Client>(entity =>
+        {
+            entity.HasKey(x => x.Id);
+
+            entity.Property(x => x.CompanyName)
+                .HasMaxLength(200)
+                .IsRequired();
+
+            entity.Property(x => x.CreatedAt)
+                .IsRequired();
+
+            entity.HasIndex(x => x.CompanyName);
+        });
+
+        // Application user configuration
+        // //Why DeleteBehavior.Restrict?
+
+        //If a company has employee accounts, the database won't allow that company to be deleted while those accounts reference it.
+        //This helps prevent accidental loss of tenant relationships.
+        modelBuilder.Entity<ApplicationUser>(entity =>
+        {
+            entity.Property(x => x.DisplayName)
+                .HasMaxLength(150);
+
+            // A user can optionally belong to a client.
+            // PlatformAdmin accounts will have a null ClientId.
+            entity.HasOne<Client>()
+                .WithMany()
+                .HasForeignKey(x => x.ClientId)
+                .OnDelete(DeleteBehavior.Restrict);
         });
     }
 }

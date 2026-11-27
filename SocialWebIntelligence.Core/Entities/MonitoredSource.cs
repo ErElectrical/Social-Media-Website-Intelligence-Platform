@@ -10,6 +10,8 @@ namespace SocialWebIntelligence.Core.Entities
     {
         public int Id { get; set; }
 
+        public int? ClientId { get; set; }
+
         public string CompanyName { get; set; } = string.Empty;
 
         public SourcePlatform Platform { get; set; }

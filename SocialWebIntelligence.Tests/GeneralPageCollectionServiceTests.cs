@@ -3,10 +3,33 @@ using System.Net;
 using System.Text;
 using SocialWebIntelligence.Infrastructure.Collectors.Websites;
 
+
 namespace SocialWebIntelligence.Tests;
 
 public class GeneralPageCollectionServiceTests
 {
+   
+
+    public class FakeHttpMessageHandler : HttpMessageHandler
+    {
+        private readonly Func<
+            HttpRequestMessage,
+            CancellationToken,
+            Task<HttpResponseMessage>> _handler;
+
+        public FakeHttpMessageHandler(
+            Func<HttpRequestMessage, CancellationToken, Task<HttpResponseMessage>> handler)
+        {
+            _handler = handler;
+        }
+
+        protected override Task<HttpResponseMessage> SendAsync(
+            HttpRequestMessage request,
+            CancellationToken cancellationToken)
+        {
+            return _handler(request, cancellationToken);
+        }
+    }
     private static GeneralPageCollectionService CreateService(
         string html,
         HttpStatusCode statusCode = HttpStatusCode.OK)

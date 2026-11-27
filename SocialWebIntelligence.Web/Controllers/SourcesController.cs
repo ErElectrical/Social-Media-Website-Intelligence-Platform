@@ -7,6 +7,7 @@ using SocialWebIntelligence.Infrastructure.Collectors.Websites;
 using SocialWebIntelligence.Infrastructure.Collectors.WebSites;
 using SocialWebIntelligence.Infrastructure.Data;
 using System.Text.Json;
+using Microsoft.AspNetCore.Authorization;
 
 namespace SocialWebIntelligence.Web.Controllers
 {
@@ -51,14 +52,21 @@ namespace SocialWebIntelligence.Web.Controllers
         }
 
         [HttpGet]
-        public IActionResult Create()
+        [Authorize(Roles = "PlatformAdmin")]
+        public async Task<IActionResult> Create()
         {
+            ViewBag.Clients = await _context.Clients
+                .Where(x => x.IsActive)
+                .OrderBy(x => x.CompanyName)
+                .ToListAsync();
+
             return View();
         }
 
         [HttpPost]
         [ValidateAntiForgeryToken]
-        public async Task<IActionResult> Create(SocialWebIntelligence.Core.Entities.MonitoredSource source)
+        [Authorize(Roles = "PlatformAdmin")]
+        public async Task<IActionResult> Create(SocialWebIntelligence.Core.Entities.MonitoredSource source, int clientId)
         {
             if (!Uri.TryCreate(source.Url, UriKind.Absolute, out var uri) ||
                 (uri.Scheme != Uri.UriSchemeHttp &&
@@ -77,9 +85,27 @@ namespace SocialWebIntelligence.Web.Controllers
                     nameof(source.Platform),
                     "Select a valid platform.");
             }
+            var client = await _context.Clients
+                        .FirstOrDefaultAsync(x => x.Id == clientId && x.IsActive);
+
+            if (client == null)
+            {
+                ModelState.AddModelError(
+                    "ClientId",
+                    "Please select a valid active client.");
+            }
+            else
+            {
+                source.ClientId = client.Id;
+            }
 
             if (!ModelState.IsValid)
             {
+                ViewBag.Clients = await _context.Clients
+                    .Where(x => x.IsActive)
+                    .OrderBy(x => x.CompanyName)
+                    .ToListAsync();
+
                 return View(source);
             }
 

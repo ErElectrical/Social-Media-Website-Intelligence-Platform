@@ -11,6 +11,24 @@
     <div asp-validation-summary="ModelOnly"
          class="text-danger"></div>
 
+
+    <div class="mb-3">
+        <label for="clientId" class="form-label">Client</label>
+
+        <select name="clientId"
+                id="clientId"
+                class="form-select"
+                required>
+            <option value="">Select Client</option>
+
+            @foreach (var client in ViewBag.Clients)
+            {
+                <option value="@client.Id">@client.CompanyName</option>
+            }
+        </select>
+    </div>
+
+
     <div class="mb-3">
         <label asp-for="CompanyName"
                class="form-label">Company Name</label>

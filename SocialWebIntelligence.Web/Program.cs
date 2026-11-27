@@ -2,6 +2,8 @@ using Microsoft.EntityFrameworkCore;
 using SocialWebIntelligence.Infrastructure.Collectors.Websites;
 using SocialWebIntelligence.Infrastructure.Collectors.WebSites;
 using SocialWebIntelligence.Infrastructure.Data;
+using Microsoft.AspNetCore.Identity;
+using SocialWebIntelligence.Infrastructure.Identity;
 
 
 var builder = WebApplication.CreateBuilder(args);
@@ -55,6 +57,46 @@ builder.Services.AddHttpClient<AboutPageCollectionService>(client =>
         "SocialWebIntelligence/1.0");
 });
 
+builder.Services.AddDbContext<SocialWebIntelligenceDbContext>(options =>
+    options.UseMySql(
+        connectionString,
+        ServerVersion.AutoDetect(connectionString)
+    ));
+
+
+//AddIdentity: Registers user and role management services.
+
+
+
+//AddEntityFrameworkStores: Uses your existing MariaDB DbContext to store users, roles, claims and login-related data.
+
+
+
+//AddDefaultTokenProviders: Enables token generation for features such as password reset and email confirmation.
+
+
+
+//LoginPath: Redirects unauthenticated users to our future custom login page.
+
+
+
+//AccessDeniedPath: Defines where users go when they lack permission.
+// ASP.NET Core Identity configuration
+builder.Services
+    .AddIdentity<ApplicationUser, IdentityRole>()
+    .AddEntityFrameworkStores<SocialWebIntelligenceDbContext>()
+    .AddDefaultTokenProviders();
+
+// Configure authentication cookie paths
+builder.Services.ConfigureApplicationCookie(options =>
+{
+    options.LoginPath = "/Account/Login";
+    options.AccessDeniedPath = "/Account/AccessDenied";
+    options.Cookie.HttpOnly = true;
+    options.Cookie.SameSite = SameSiteMode.Lax;
+    options.SlidingExpiration = true;
+});
+
 // Persistence service uses EF Core DbContext, not HttpClient.
 builder.Services.AddScoped<AboutPagePersistenceService>();
 builder.Services.AddScoped<WebsiteCollectionPersistenceService>();
@@ -67,6 +109,21 @@ builder.Services.AddHttpClient<GeneralPageCollectionService>();
 builder.Services.AddControllersWithViews();
 
 var app = builder.Build();
+using (var scope = app.Services.CreateScope())
+{
+    var roleManager = scope.ServiceProvider
+        .GetRequiredService<RoleManager<IdentityRole>>();
+
+    await IdentitySeeder.SeedRolesAsync(roleManager);
+
+    var userManager = scope.ServiceProvider
+    .GetRequiredService<UserManager<ApplicationUser>>();
+
+    await IdentitySeeder.SeedPlatformAdminAsync(
+        userManager,
+        roleManager,
+        scope.ServiceProvider.GetRequiredService<IConfiguration>());
+}
 
 // Configure the HTTP request pipeline.
 if (!app.Environment.IsDevelopment())
@@ -77,8 +134,15 @@ if (!app.Environment.IsDevelopment())
 }
 
 app.UseHttpsRedirection();
+
+
+
+//Identifies which endpoint the request targets.
 app.UseRouting();
 
+//Checks the authentication cookie and identifies the logged-in user.
+app.UseAuthentication();
+//Checks whether that user has permission to access the endpoint.
 app.UseAuthorization();
 
 app.MapStaticAssets();

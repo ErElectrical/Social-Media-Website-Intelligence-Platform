@@ -220,3 +220,31 @@ The current implementation supports website page discovery, recursive crawling, 
 The architecture is being developed around reusable extraction and collection services, with structured information stored as JSON and content hashes used to identify changes.
 
 The next major milestone is to integrate the new General Page Collection pipeline with database persistence and historical change detection. This will allow the platform to move beyond simply discovering and displaying company webpages toward continuously monitoring and tracking changes in company information.
+
+13 Nov 2026 - 
+Identity phase — execution plan
+1. Install and verify Identity dependencies
+   
+   Add Microsoft.AspNetCore.Identity.EntityFrameworkCore 9.0.0 and verify the build.
+   Package configuration provided
+2. Create the Client entity
+   
+   Represent each subscribing company as a separate client account.
+3. Create ApplicationUser
+   
+   Extend ASP.NET Core Identity users and associate client employees with their company.
+4. Update DbContext
+   
+   Integrate Identity tables and configure Client relationships without losing existing data.
+5. Create and apply migration
+   
+   Preserve existing monitored sources, collections and change history.
+6. Configure roles and authentication
+   
+   PlatformAdmin, ClientAdmin and ClientViewer, with login and logout.
+7. Implement authorization and client isolation
+   
+   Ensure one company's employees cannot access another company's data.
+8. Test the complete workflow
+   
+   Verify registration/account creation, login, roles, permissions and tenant isolation.
