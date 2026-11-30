@@ -19,6 +19,16 @@ public class DashboardViewModel
     public List<DailyCollectionActivity> CollectionActivity { get; set; } = new();
 
     public List<RecentWebsiteChange> RecentChanges { get; set; } = new();
+
+    public List<MonitoredSourceOverview> MonitoredSources { get; set; } = new();
+
+    public int NeverCollected { get; set; }
+
+    public int RecentlyCollected { get; set; }
+
+    public int Overdue { get; set; }
+
+    public int InactiveSources { get; set; }
 }
 
 /// <summary>
@@ -45,4 +55,22 @@ public class RecentWebsiteChange
     public string ChangeType { get; set; } = string.Empty;
 
     public DateTime DetectedAt { get; set; }
+}
+
+/// <summary>
+/// Represents a monitored source displayed on the dashboard.
+/// </summary>
+public class MonitoredSourceOverview
+{
+    public int Id { get; set; }
+
+    public string CompanyName { get; set; } = string.Empty;
+
+    public string Url { get; set; } = string.Empty;
+
+    public string Platform { get; set; } = string.Empty;
+
+    public bool IsActive { get; set; }
+
+    public DateTime? LastCollectedAt { get; set; }
 }

@@ -197,6 +197,8 @@ body {
 
 /* Main workspace and top navigation. */
 .app-main {
+
+    min-height: 100vh;
     min-width: 0;
     flex: 1;
     display: flex;

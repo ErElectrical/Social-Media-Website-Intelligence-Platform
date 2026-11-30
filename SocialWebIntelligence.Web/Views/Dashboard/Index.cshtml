@@ -73,6 +73,43 @@
 
 </div>
 
+<!-- Collection Health -->
+<div class="row g-3 mb-4">
+
+    <div class="col-12 col-sm-6 col-xl-3">
+        <div class="dashboard-card">
+            <span class="kpi-label">Recently Collected</span>
+            <div class="kpi-value">@Model.RecentlyCollected</div>
+            <div class="kpi-description">Collected within 24 hours</div>
+        </div>
+    </div>
+
+    <div class="col-12 col-sm-6 col-xl-3">
+        <div class="dashboard-card">
+            <span class="kpi-label">Never Collected</span>
+            <div class="kpi-value">@Model.NeverCollected</div>
+            <div class="kpi-description">Active sources awaiting first collection</div>
+        </div>
+    </div>
+
+    <div class="col-12 col-sm-6 col-xl-3">
+        <div class="dashboard-card">
+            <span class="kpi-label">Overdue</span>
+            <div class="kpi-value">@Model.Overdue</div>
+            <div class="kpi-description">Active sources not collected in 24 hours</div>
+        </div>
+    </div>
+
+    <div class="col-12 col-sm-6 col-xl-3">
+        <div class="dashboard-card">
+            <span class="kpi-label">Inactive Sources</span>
+            <div class="kpi-value">@Model.InactiveSources</div>
+            <div class="kpi-description">Currently disabled sources</div>
+        </div>
+    </div>
+
+</div>
+
 <div class="row g-3 mb-4">
 
     <!-- Seven-day collection activity, calculated from CollectedAt. -->
@@ -208,5 +245,88 @@
                 }
             </tbody>
         </table>
+    </div>
+
+    <!-- Latest monitored sources -->
+    <div class="dashboard-card mb-4">
+        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+            <div>
+                <h5 class="dashboard-section-title mb-1">Monitored Sources</h5>
+                <small class="text-muted">Latest 8 registered sources</small>
+            </div>
+
+            <a asp-controller="Sources"
+               asp-action="Index"
+               class="btn btn-sm btn-outline-primary">
+                View All Sources
+            </a>
+        </div>
+
+        <div class="table-responsive">
+            <table class="table dashboard-table table-hover">
+                <thead>
+                    <tr>
+                        <th>Company</th>
+                        <th>Platform</th>
+                        <th>Website</th>
+                        <th>Status</th>
+                        <th>Last Collected</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @if (Model.MonitoredSources.Any())
+                    {
+                        foreach (var source in Model.MonitoredSources)
+                        {
+                            <tr>
+                                <td class="fw-semibold">
+                                    @source.CompanyName
+                                </td>
+
+                                <td>@source.Platform</td>
+
+                                <td>
+                                    <a href="@source.Url"
+                                       target="_blank"
+                                       rel="noopener noreferrer">
+                                        Visit Website
+                                    </a>
+                                </td>
+
+                                <td>
+                                    @if (source.IsActive)
+                                    {
+                                        <span class="badge bg-success">Active</span>
+                                    }
+                                    else
+                                    {
+                                        <span class="badge bg-secondary">Inactive</span>
+                                    }
+                                </td>
+
+                                <td class="text-muted">
+                                    @if (source.LastCollectedAt.HasValue)
+                                    {
+                                        @source.LastCollectedAt.Value.ToString("dd MMM yyyy, HH:mm")
+                                    }
+                                    else
+                                    {
+                                        <span>Never collected</span>
+                                    }
+                                </td>
+                            </tr>
+                        }
+                    }
+                    else
+                    {
+                        <tr>
+                            <td colspan="5" class="empty-state">
+                                No monitored sources have been added yet.
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
     </div>
 </div>

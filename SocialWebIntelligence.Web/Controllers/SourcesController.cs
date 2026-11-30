@@ -147,11 +147,31 @@ namespace SocialWebIntelligence.Web.Controllers
 
         public async Task<IActionResult> Edit(int id)
         {
-            var source = await _context.MonitoredSources.FindAsync(id);
-            if(source == null)
+            //var source = await _context.MonitoredSources.FindAsync(id);
+            //if(source == null)
+            //{
+            //    return NotFound();
+            //}
+            //return View(source);
+
+            var query = _context.MonitoredSources.AsQueryable();
+            if (!IsPlatformAdmin)
             {
-                return NotFound();
+                if (!CurrentClientId.HasValue)
+                {
+                    return Forbid();
+                }
+
+                query = query.Where(x => x.ClientId == CurrentClientId);
             }
+
+            var source = await query.FirstOrDefaultAsync(x => x.Id == id);
+            if (source == null) {
+
+                return NotFound();
+
+            }
+
             return View(source);
         }
 
@@ -175,7 +195,17 @@ namespace SocialWebIntelligence.Web.Controllers
             if (!ModelState.IsValid)
                 return View(source);
 
-            var existing = await _context.MonitoredSources.FindAsync(id);
+            var query = _context.MonitoredSources.AsQueryable();
+
+            if (!IsPlatformAdmin)
+            {
+                if (!CurrentClientId.HasValue)
+                    return Forbid();
+
+                query = query.Where(x => x.ClientId == CurrentClientId.Value);
+            }
+
+            var existing = await query.FirstOrDefaultAsync(x => x.Id == id);
 
             if (existing == null)
                 return NotFound();
@@ -193,7 +223,17 @@ namespace SocialWebIntelligence.Web.Controllers
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> Delete(int id)
         {
-            var source = await _context.MonitoredSources.FindAsync(id);
+            var query = _context.MonitoredSources.AsQueryable();
+
+            if (!IsPlatformAdmin)
+            {
+                if (!CurrentClientId.HasValue)
+                    return Forbid();
+
+                query = query.Where(x => x.ClientId == CurrentClientId.Value);
+            }
+
+            var source = await query.FirstOrDefaultAsync(x => x.Id == id);
 
             if (source == null)
                 return NotFound();
@@ -208,7 +248,17 @@ namespace SocialWebIntelligence.Web.Controllers
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> ToggleStatus(int id)
         {
-            var source = await _context.MonitoredSources.FindAsync(id);
+            var query = _context.MonitoredSources.AsQueryable();
+
+            if (!IsPlatformAdmin)
+            {
+                if (!CurrentClientId.HasValue)
+                    return Forbid();
+
+                query = query.Where(x => x.ClientId == CurrentClientId.Value);
+            }
+
+            var source = await query.FirstOrDefaultAsync(x => x.Id == id);
 
             if (source == null)
                 return NotFound();
@@ -227,8 +277,22 @@ namespace SocialWebIntelligence.Web.Controllers
             CancellationToken cancellationToken)
         {
             // Step 1: Find the registered company.
-            var source = await _context.MonitoredSources
-                .FirstOrDefaultAsync(x => x.Id == id, cancellationToken);
+            //var source = await _context.MonitoredSources
+            //    .FirstOrDefaultAsync(x => x.Id == id, cancellationToken);
+
+            var query = _context.MonitoredSources.AsQueryable();
+
+            if (!IsPlatformAdmin)
+            {
+                if (!CurrentClientId.HasValue)
+                    return Forbid();
+
+                query = query.Where(x => x.ClientId == CurrentClientId.Value);
+            }
+
+            var source = await query.FirstOrDefaultAsync(
+                x => x.Id == id,
+                cancellationToken);
 
             if (source == null)
                 return NotFound();
@@ -399,8 +463,20 @@ namespace SocialWebIntelligence.Web.Controllers
         public async Task<IActionResult> AboutHistory(int id)
         {
             // Find the company selected from the Sources dashboard.
-            var source = await _context.MonitoredSources
-                .FirstOrDefaultAsync(x => x.Id == id);
+            //var source = await _context.MonitoredSources
+            //    .FirstOrDefaultAsync(x => x.Id == id);
+
+            var query = _context.MonitoredSources.AsQueryable();
+
+            if (!IsPlatformAdmin)
+            {
+                if (!CurrentClientId.HasValue)
+                    return Forbid();
+
+                query = query.Where(x => x.ClientId == CurrentClientId.Value);
+            }
+
+            var source = await query.FirstOrDefaultAsync(x => x.Id == id);
 
             if (source == null)
                 return NotFound();
@@ -431,8 +507,22 @@ namespace SocialWebIntelligence.Web.Controllers
             CancellationToken cancellationToken)
         {
             // Find the selected monitored company.
-            var source = await _context.MonitoredSources
-                .FirstOrDefaultAsync(x => x.Id == id, cancellationToken);
+            //var source = await _context.MonitoredSources
+            //    .FirstOrDefaultAsync(x => x.Id == id, cancellationToken);
+
+            var query = _context.MonitoredSources.AsQueryable();
+
+            if (!IsPlatformAdmin)
+            {
+                if (!CurrentClientId.HasValue)
+                    return Forbid();
+
+                query = query.Where(x => x.ClientId == CurrentClientId.Value);
+            }
+
+            var source = await query.FirstOrDefaultAsync(
+                x => x.Id == id,
+                cancellationToken);
 
             if (source == null)
                 return NotFound();
@@ -467,12 +557,21 @@ namespace SocialWebIntelligence.Web.Controllers
         public async Task<IActionResult> GetAboutDetails(int id)
         {
             // Retrieve the selected snapshot without downloading the website again.
+            //var snapshot = await _context.WebsiteCollections
+            //    .FirstOrDefaultAsync(x =>
+            //        x.Id == id &&
+            //        x.PageType == "About" &&
+            //        x.IsSuccessful &&
+            //        _context.MonitoredSources.Any(s => s.Id == x.MonitoredSourceId));
+
             var snapshot = await _context.WebsiteCollections
                 .FirstOrDefaultAsync(x =>
-                    x.Id == id &&
-                    x.PageType == "About" &&
-                    x.IsSuccessful &&
-                    _context.MonitoredSources.Any(s => s.Id == x.MonitoredSourceId));
+                x.Id == id && x.PageType == "About" &&
+                x.IsSuccessful &&
+                _context.MonitoredSources.Any(s =>
+                s.Id == x.MonitoredSourceId && (
+                IsPlatformAdmin || CurrentClientId.HasValue &&
+                s.ClientId == CurrentClientId)));
 
             if (snapshot == null)
                 return NotFound(new { message = "About snapshot not found." });
@@ -506,6 +605,15 @@ namespace SocialWebIntelligence.Web.Controllers
         [HttpGet]
         public async Task<IActionResult> ChangeHistory()
         {
+
+            if(!IsPlatformAdmin && !CurrentClientId.HasValue)
+            {
+                return Forbid();
+
+
+            }
+
+
             // Join change records with their snapshots and registered companies.
             var changes = await (
                 from change in _context.WebsiteCollectionChanges
@@ -513,7 +621,13 @@ namespace SocialWebIntelligence.Web.Controllers
                     on change.WebsiteCollectionId equals collection.Id
                 join source in _context.MonitoredSources
                     on collection.MonitoredSourceId equals source.Id
+
+                where IsPlatformAdmin ||
+                (CurrentClientId.HasValue &&
+                source.ClientId == CurrentClientId.Value)
+
                 orderby change.DetectedAt descending
+                
                 select new WebsiteChangeHistoryItem
                 {
                     ChangeId = change.Id,
@@ -540,8 +654,22 @@ namespace SocialWebIntelligence.Web.Controllers
             string pageUrl,
             CancellationToken cancellationToken)
         {
-            var source = await _context.MonitoredSources
-                .FirstOrDefaultAsync(x => x.Id == id, cancellationToken);
+            //var source = await _context.MonitoredSources
+            //    .FirstOrDefaultAsync(x => x.Id == id, cancellationToken);
+
+            var query = _context.MonitoredSources.AsQueryable();
+
+            if (!IsPlatformAdmin)
+            {
+                if (!CurrentClientId.HasValue)
+                    return Forbid();
+
+                query = query.Where(x => x.ClientId == CurrentClientId.Value);
+            }
+
+            var source = await query.FirstOrDefaultAsync(
+                x => x.Id == id,
+                cancellationToken);
 
             if (source == null)
                 return NotFound();
