@@ -1,9 +1,10 @@
+using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using SocialWebIntelligence.Infrastructure.Collectors.Websites;
 using SocialWebIntelligence.Infrastructure.Collectors.WebSites;
 using SocialWebIntelligence.Infrastructure.Data;
-using Microsoft.AspNetCore.Identity;
 using SocialWebIntelligence.Infrastructure.Identity;
+using SocialWebIntelligence.Web.Identity;
 
 
 var builder = WebApplication.CreateBuilder(args);
@@ -105,6 +106,10 @@ builder.Services.AddScoped<GeneralPageInformationExtractor>();
 
 builder.Services.AddHttpClient<GeneralPageCollectionService>();
 
+builder.Services.AddScoped<
+    IUserClaimsPrincipalFactory<ApplicationUser>,
+    ApplicationUserClaimsPrincipalFactory>();
+
 // Add services to the container.
 builder.Services.AddControllersWithViews();
 
@@ -123,6 +128,38 @@ using (var scope = app.Services.CreateScope())
         userManager,
         roleManager,
         scope.ServiceProvider.GetRequiredService<IConfiguration>());
+
+
+    //var configuration = scope.ServiceProvider
+    //    .GetRequiredService<IConfiguration>();
+
+    //var newPassword = configuration["AdminPasswordReset:NewPassword"];
+
+    //if (!string.IsNullOrWhiteSpace(newPassword))
+    //{
+    //    var admin = await userManager.FindByEmailAsync(
+    //        "admin@yourdomain.com");
+
+    //    if (admin == null)
+    //        throw new InvalidOperationException("PlatformAdmin not found.");
+
+    //    var token = await userManager.GeneratePasswordResetTokenAsync(admin);
+
+    //    var result = await userManager.ResetPasswordAsync(
+    //        admin, token, newPassword);
+
+    //    if (!result.Succeeded)
+    //    {
+    //        var errors = string.Join(", ",
+    //            result.Errors.Select(x => x.Description));
+
+    //        throw new InvalidOperationException(
+    //            $"Password reset failed: {errors}");
+    //    }
+
+    //    Console.WriteLine("PlatformAdmin password reset successfully.");
+    //}
+
 }
 
 // Configure the HTTP request pipeline.

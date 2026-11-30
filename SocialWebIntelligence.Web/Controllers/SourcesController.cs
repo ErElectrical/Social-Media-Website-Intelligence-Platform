@@ -8,9 +8,11 @@ using SocialWebIntelligence.Infrastructure.Collectors.WebSites;
 using SocialWebIntelligence.Infrastructure.Data;
 using System.Text.Json;
 using Microsoft.AspNetCore.Authorization;
+using System.Security.Claims;
 
 namespace SocialWebIntelligence.Web.Controllers
 {
+    [Authorize]
     public class SourcesController : Controller
     {
 
@@ -24,6 +26,16 @@ namespace SocialWebIntelligence.Web.Controllers
         private readonly WebsitePageDiscoveryService _pageDiscoveryService;
 
         private readonly GeneralPageCollectionService _generalPageCollectionService;
+
+        private int? CurrentClientId =>
+                int.TryParse(
+                    User.FindFirstValue("ClientId"),
+                    out var clientId)
+                    ? clientId
+                    : null;
+
+        private bool IsPlatformAdmin =>
+            User.IsInRole("PlatformAdmin");
         public SourcesController(
             SocialWebIntelligenceDbContext context,
             WebsiteContactCollectionService collectionService,
@@ -43,12 +55,22 @@ namespace SocialWebIntelligence.Web.Controllers
         }
         public async Task<IActionResult> Index()
         {
-            var sources = await _context.MonitoredSources
+            var query = _context.MonitoredSources.AsQueryable();
+
+            if (!IsPlatformAdmin)
+            {
+                if (!CurrentClientId.HasValue)
+                    return Forbid();
+
+                query = query.Where(x => x.ClientId == CurrentClientId.Value);
+            }
+
+            var sources = await query
                 .OrderByDescending(x => x.CreatedAt)
                 .ToListAsync();
 
             return View(sources);
-                       
+
         }
 
         [HttpGet]

@@ -1,4 +1,4 @@
-<Project Sdk="Microsoft.NET.Sdk.Web">
+﻿<Project Sdk="Microsoft.NET.Sdk.Web">
 
   <ItemGroup>
     <ProjectReference Include="..\SocialWebIntelligence.Core\SocialWebIntelligence.Core.csproj" />
@@ -16,6 +16,7 @@
     <TargetFramework>net9.0</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
+    <UserSecretsId>2ea12f40-4147-430c-9bbc-0c01deaefcfd</UserSecretsId>
   </PropertyGroup>
 
 </Project>
