@@ -151,6 +151,27 @@ public class DashboardController : Controller
                              .Take(10)
                              .ToListAsync(cancellationToken);
 
+        // Load the latest website collection activity.
+        // The collectionsQuery already enforces tenant isolation.
+        model.RecentCollections = await (
+            from collection in collectionsQuery
+            join source in sourcesQuery
+                on collection.MonitoredSourceId equals source.Id
+            orderby collection.CollectedAt descending
+            select new RecentCollectionActivity
+            {
+                CompanyName = source.CompanyName,
+                PageTitle = collection.PageTitle ?? collection.PageUrl,
+                PageUrl = collection.PageUrl,
+                PageType = collection.PageType,
+                CollectedAt = collection.CollectedAt,
+                IsSuccessful = collection.IsSuccessful,
+                HttpStatusCode = collection.HttpStatusCode,
+                ErrorMessage = collection.ErrorMessage
+            })
+            .Take(10)
+            .ToListAsync(cancellationToken);
+
         // Collection health reporting window.
         var healthCheckTime = DateTime.UtcNow.AddHours(-24);
 

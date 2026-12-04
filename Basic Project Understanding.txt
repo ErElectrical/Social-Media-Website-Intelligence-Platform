@@ -1,33 +1,118 @@
-# SocialWebIntelligence – Project Progress Update
+# SocialWebIntelligence – Project Progress and Technical Architecture
 
-**Last Updated:** 12 November 2026
+**Last Updated:** 4 December 2026  
+**Current Development Focus:** Website Intelligence, Multi-Tenant Security and JavaScript-Rendered Website Collection
 
-## 1. Project Overview
+---
 
-SocialWebIntelligence is a web-based intelligence platform developed using ASP.NET Core MVC, .NET Worker Services, C#, MariaDB and Entity Framework Core.
+# 1. Project Overview
+
+SocialWebIntelligence is a web-based intelligence platform developed using ASP.NET Core MVC, .NET 9, C#, MariaDB and Entity Framework Core.
 
 The primary objective is to collect publicly accessible information from company websites and social media platforms, organize the collected information, maintain historical records and identify meaningful changes over time.
 
-The project is being developed incrementally, with website intelligence as the current primary focus.
+The platform is being developed around three major capabilities:
 
-## 2. Technology Stack
+1. **Website Intelligence:** Discover company website pages and extract structured business information.
+2. **Change Intelligence:** Maintain historical snapshots and identify changes in company information over time.
+3. **Social Media Intelligence:** Extend collection capabilities to publicly accessible social media information.
 
-- **Backend:** C#, ASP.NET Core MVC, .NET 9
-- **Background Processing:** .NET Worker Service
-- **Database:** MariaDB
-- **ORM:** Entity Framework Core
-- **HTML Parsing:** HtmlAgilityPack
-- **Frontend:** HTML, CSS, Bootstrap, JavaScript
-- **Testing:** xUnit, EF Core InMemory
+Website intelligence is currently the primary development focus.
 
-## 3. Implemented Features
+The application is being developed with a multi-tenant architecture, allowing different companies to use the platform while maintaining separation of their data.
 
-### 3.1 Website Page Discovery
+# 2. Technology Stack
+
+| Area | Technology |
+|---|---|
+| Backend | C#, ASP.NET Core MVC, .NET 9 |
+| Authentication | ASP.NET Core Identity |
+| Background Processing | .NET Worker Service (planned) |
+| Database | MariaDB |
+| ORM | Entity Framework Core |
+| HTML Parsing | HtmlAgilityPack |
+| HTTP Collection | HttpClient |
+| Frontend | HTML, CSS, Bootstrap, JavaScript |
+| Testing | xUnit, EF Core InMemory |
+| JavaScript Rendering | Microsoft Playwright for .NET (planned) |
+
+# 3. Overall System Architecture
+
+The application currently follows a layered architecture.
+
+## 3.1 Application Layer – ASP.NET Core MVC
+
+Responsible for:
+- User authentication and authorization.
+- Dashboard rendering.
+- Client and monitored source management.
+- Collection requests.
+- Displaying extracted information.
+- Showing collection history and changes.
+
+Important components:
+- AccountController
+- DashboardController
+- SourcesController
+- MVC Views
+- ViewModels
+
+## 3.2 Collection and Extraction Layer
+
+Responsible for retrieving website content and extracting useful information.
+
+Important components:
+- WebsitePageDiscoveryService
+- WebsiteContactCollectionService
+- ContactInformationExtractor
+- AboutPageCollectionService
+- AboutInformationExtractor
+- GeneralPageCollectionService
+- GeneralPageInformationExtractor
+
+## 3.3 Persistence Layer
+
+Responsible for saving collected information and maintaining historical records.
+
+Important components:
+- WebsiteCollectionPersistenceService
+- AboutPagePersistenceService
+- SocialWebIntelligenceDbContext
+
+The existing database design uses structured relational entities with extracted page information stored as JSON.
+
+## 3.4 Database Layer
+
+MariaDB stores:
+- Application users and roles.
+- Client information.
+- Monitored website sources.
+- Website collection snapshots.
+- Collection history.
+- Historical change records.
+
+# 4. Implemented Website Intelligence Features
+
+## 4.1 Website Source Management
+
+Implemented functionality for managing company websites as monitored sources.
+
+A monitored source represents a company website that the platform collects information from.
+
+The source contains information such as:
+- Company name.
+- Website URL.
+- Platform.
+- Client ownership.
+- Active/inactive status.
+
+The source management interface allows authorized users to manage and access monitored websites.
+
+## 4.2 Website Page Discovery
 
 Implemented `WebsitePageDiscoveryService` to discover relevant pages from company websites.
 
 Supported page types:
-
 - Contact
 - About
 - Products
@@ -36,7 +121,6 @@ Supported page types:
 - Careers
 
 Current capabilities:
-
 - Identifies relevant pages using hyperlinks, link text and URL paths.
 - Resolves relative URLs.
 - Restricts discovery to the original website host.
@@ -50,23 +134,33 @@ Default discovery configuration:
 - Maximum depth: 2
 - Maximum discovered pages: 50
 
-### 3.2 Discovered Pages Dashboard
+### How discovery works
+
+1. The system receives a company website URL.
+2. It downloads the homepage HTML.
+3. HtmlAgilityPack parses the document.
+4. Relevant hyperlinks are identified using URL patterns and link text.
+5. Relative links are converted into absolute URLs.
+6. Discovered pages are classified by page type.
+7. The crawler can visit relevant pages recursively, subject to configured limits.
+8. Duplicate URLs and external hosts are excluded.
+
+## 4.3 Discovered Pages Dashboard
 
 Implemented a Discovered Pages interface in the Sources section.
 
 The interface displays:
+- Company name.
+- Website URL.
+- Total discovered pages.
+- Page type.
+- Discovered page URL.
+- Link to open the original webpage.
+- Refresh Discovery functionality.
 
-- Company name
-- Website URL
-- Total discovered pages
-- Page type
-- Discovered page URL
-- Link to open the original webpage
-- Refresh Discovery functionality
+The discovery functionality has been tested against a locally hosted sample website.
 
-The discovery functionality has also been tested against a locally hosted sample website.
-
-### 3.3 Website Contact Intelligence
+## 4.4 Website Contact Intelligence
 
 Implemented the Contact Page collection workflow.
 
@@ -78,16 +172,24 @@ The system:
 - Generates a SHA-256 content hash.
 - Returns structured collection results.
 
-### 3.4 About Page Intelligence
+Information extracted includes:
+- Email addresses.
+- Phone numbers.
+- Physical addresses.
+- Social media links.
+
+The extracted information can be stored through the existing collection persistence infrastructure.
+
+## 4.5 About Page Intelligence
 
 Implemented a dedicated About Page extraction and persistence workflow.
 
 The system extracts:
-- Page title
-- Meta description
-- Main heading
-- Section headings
-- Description paragraphs
+- Page title.
+- Meta description.
+- Main heading.
+- Section headings.
+- Description paragraphs.
 
 Additional capabilities:
 - Serializes extracted information into JSON.
@@ -98,19 +200,19 @@ Additional capabilities:
 - Maintains historical change records.
 - Provides About History and change-detail interfaces.
 
-### 3.5 General Page Intelligence – Products and Services
+## 4.6 General Page Intelligence – Products and Services
 
-Started a reusable extraction and collection pipeline for Products and Services pages.
+Implemented a reusable extraction and collection pipeline for Products and Services pages.
 
-**GeneralPageInformationExtractor**
+### GeneralPageInformationExtractor
 
 Extracts:
-- Page title
-- Meta description
-- Main heading
-- H2 and H3 headings
-- Description paragraphs
-- List items
+- Page title.
+- Meta description.
+- Main heading.
+- H2 and H3 headings.
+- Description paragraphs.
+- List items.
 
 The extractor also:
 - Removes navigation, header, footer, script, style, noscript and SVG elements.
@@ -118,133 +220,520 @@ The extractor also:
 - Normalizes whitespace.
 - Removes duplicate extracted text.
 
-**GeneralPageCollectionService**
+### GeneralPageCollectionService
 
-Implemented the collection service responsible for:
+Responsible for:
 - Validating HTTP and HTTPS URLs.
 - Downloading webpage HTML.
 - Calling the general information extractor.
 - Generating a SHA-256 hash from serialized structured information.
 - Returning a `GeneralPageCollectionResult`.
 
-**Products and Services Details Views**
+### Products and Services Details Views
 
 Created separate MVC views:
-- `ProductDetails.cshtml`
-- `ServiceDetails.cshtml`
+- ProductDetails.cshtml
+- ServiceDetails.cshtml
 
 Connected these views to the Discovered Pages interface through a View Details action.
 
-Currently, these views collect information live when opened. General Products and Services database persistence has not yet been implemented.
+Currently, these views collect information live when opened.
 
-## 4. Database Design and Existing Persistence
+**General Products and Services database persistence and historical change detection are pending.**
 
-The project already uses the following generic website collection structure:
+# 5. Collection and Change Detection Architecture
 
-**WebsiteCollection**
-- Stores the monitored source ID.
-- Stores page URL and page type.
-- Stores extracted information as JSON.
-- Stores content hash and HTTP status.
-- Tracks collection success and collection time.
-- Stores collection error information.
+The project uses a snapshot-based approach to maintain historical website information.
 
-**WebsiteCollectionChanges**
-- Maintains historical change information associated with website collections.
+## 5.1 WebsiteCollection
 
-The existing About Page persistence workflow uses these structures. The new Products and Services collection pipeline has not yet been connected to database persistence.
+The existing generic collection entity stores:
+- Monitored source ID.
+- Page URL.
+- Page type.
+- Extracted information as JSON.
+- Content hash.
+- HTTP status.
+- Collection success status.
+- Collection timestamp.
+- Collection error information.
 
-No additional database entity or migration has been introduced for General Page Intelligence so far.
+This design allows different website page types to use a common collection structure.
 
-## 5. Testing Progress
+For example:
 
-Unit tests have been implemented for the page discovery and extraction components.
+| Page Type | Stored information |
+|---|---|
+| Contact | Contact details |
+| About | Company description and sections |
+| Products | Product information |
+| Services | Service information |
+| News | News information (future implementation) |
+| Careers | Career information (future implementation) |
 
-Recently completed tests:
+## 5.2 WebsiteCollectionChanges
 
-**GeneralPageInformationExtractor – 5 tests**
+Maintains historical change records associated with website collections.
+
+The objective is to identify changes between successful collections rather than simply overwriting the previous information.
+
+## 5.3 How change detection works
+
+The general workflow is:
+
+1. Collect a webpage.
+2. Extract structured information.
+3. Serialize the information into JSON.
+4. Generate a SHA-256 hash.
+5. Retrieve the previous successful collection for the same source, page type and page URL.
+6. Compare the new information with the previous snapshot.
+7. Identify whether the content is new, unchanged or changed.
+8. Save a new snapshot and appropriate historical change records.
+
+### Collection statuses
+
+- **New:** No previous successful snapshot exists.
+- **Unchanged:** The new content matches the previous content.
+- **Changed:** The collected information differs from the previous snapshot.
+
+The About Page workflow already implements persistence and change detection.
+
+The Products and Services pipeline has not yet been connected to the same persistence workflow.
+
+# 6. Identity and Multi-Tenant Architecture
+
+The project has progressed from a single-administrator application to the foundation of a multi-tenant platform.
+
+The objective is to allow multiple companies to use the same application while ensuring that one company's users cannot access another company's information.
+
+## 6.1 Implemented Identity Configuration
+
+ASP.NET Core Identity has been integrated with the existing MariaDB database using Entity Framework Core.
+
+Implemented components:
+- ApplicationUser
+- IdentityRole
+- IdentitySeeder
+- AccountController
+- ApplicationUserClaimsPrincipalFactory
+
+Identity roles:
+- PlatformAdmin
+- ClientAdmin
+- ClientViewer
+
+## 6.2 Client Entity
+
+A Client entity has been introduced to represent each subscribing company.
+
+The relationship is designed so that one client can own multiple monitored sources.
+
+## 6.3 ApplicationUser
+
+ApplicationUser extends IdentityUser.
+
+Additional properties:
+- DisplayName
+- Nullable ClientId
+
+The ClientId relationship follows this design:
+
+| Account type | ClientId |
+|---|---|
+| PlatformAdmin | NULL |
+| ClientAdmin | Required |
+| ClientViewer | Required |
+
+ClientId identifies the company associated with a client employee.
+
+## 6.4 MonitoredSource Ownership
+
+A ClientId foreign key has been added to MonitoredSource.
+
+The unique index includes:
+- ClientId
+- CompanyName
+- Platform
+- Url
+
+The Client relationship uses restricted deletion behavior.
+
+This establishes ownership of monitored sources by individual clients.
+
+## 6.5 Authentication and Claims
+
+Implemented login and logout using ASP.NET Core Identity.
+
+The custom `ApplicationUserClaimsPrincipalFactory` adds a ClientId claim using the authenticated user's database-backed ApplicationUser.ClientId.
+
+Conceptually:
+
+1. The user submits login credentials.
+2. Identity verifies the password.
+3. Identity generates the user's claims principal.
+4. The custom factory adds the ClientId claim if the user has one.
+5. Identity issues the authentication cookie.
+6. Subsequent requests use the authenticated claims to determine the user's client ownership.
+
+The ClientId is not accepted directly from the browser as an authorization decision.
+
+## 6.6 PlatformAdmin Seeding
+
+Implemented IdentitySeeder functionality.
+
+It:
+- Creates the required roles if they do not exist.
+- Checks whether a PlatformAdmin already exists.
+- Creates the initial PlatformAdmin using configured bootstrap credentials.
+- Assigns the PlatformAdmin role.
+- Uses a NULL ClientId for the PlatformAdmin.
+
+## 6.7 Tenant Authorization
+
+Tenant filtering has been implemented in the reviewed DashboardController and SourcesController actions.
+
+The intended access model is:
+
+**PlatformAdmin**
+- Can access information across clients.
+
+**ClientAdmin**
+- Should manage information belonging to their own client.
+
+**ClientViewer**
+- Should have read-only access to information belonging to their own client.
+
+ClientId is derived from the authenticated user's claims for tenant-scoped operations.
+
+The dashboard queries have been reviewed for client filtering.
+
+The SourcesController has also been reviewed for ownership checks across its existing actions, including source management, collection history and discovered-page access.
+
+### Important: Identity implementation is not fully complete
+
+The following functionality is still pending:
+- Client creation interface.
+- ClientAdmin account creation.
+- ClientViewer account creation.
+- Client user management.
+- Client activation/deactivation management.
+- Full tenant-isolation security verification.
+- Cross-tenant integration tests.
+
+The Identity and tenant-isolation work should not be described as fully completed until these remaining requirements have been addressed and tested.
+
+# 7. Dashboard
+
+The dashboard currently contains the following components:
+
+1. KPI cards:
+   - TotalCompanies
+   - ActiveCompanies
+   - TotalCollections
+   - TotalChanges
+
+2. Collection Health:
+   - NeverCollected
+   - RecentlyCollected
+   - Overdue
+   - InactiveSources
+
+3. Seven-day Website Collection Activity chart.
+
+4. Platform Coverage:
+   - Website Intelligence
+   - Change Detection
+   - Social Media Intelligence (planned)
+
+5. Monitored Sources table showing the latest eight sources.
+
+6. Recent Website Changes table showing the latest ten changes.
+
+7. Recent Collection Activity showing the latest ten collections.
+
+The dashboard functionality has been implemented and its queries reviewed for tenant filtering.
+
+# 8. JavaScript-Rendered Website Intelligence
+
+## 8.1 Current Limitation
+
+The existing website collection system primarily uses:
+- HttpClient
+- HtmlAgilityPack
+
+HttpClient downloads the HTML returned by the website server.
+
+HtmlAgilityPack parses that HTML but does not execute JavaScript.
+
+This creates a limitation with modern websites that generate their content dynamically.
+
+For example, a website might initially return:
+
+```html
+<div id="company-contact"></div>
+<script src="/js/contact.js"></script>
+```
+
+The contact information may only appear after the browser executes JavaScript.
+
+In such cases, the existing HTTP collection process may not capture the actual content.
+
+## 8.2 Proposed Technology: Playwright for .NET
+
+Microsoft Playwright for .NET is planned as an additional browser-rendering capability.
+
+It will use Chromium to:
+- Open webpages in a real browser engine.
+- Execute JavaScript.
+- Wait for dynamic content.
+- Capture the rendered DOM.
+- Interact with page elements when necessary.
+- Return rendered HTML for existing extraction services.
+
+Official documentation:
+https://playwright.dev/dotnet/
+
+## 8.3 Selective Playwright Integration
+
+Playwright will not replace HttpClient.
+
+The intended architecture is to use the existing HTTP collection system by default and invoke Playwright only when necessary.
+
+### Proposed collection workflow
+
+1. A monitored website is submitted for collection.
+2. The existing HTTP collector downloads its HTML.
+3. The existing extraction process evaluates whether the required information is available.
+4. If sufficient information is available, the HTTP result is used.
+5. If evidence indicates that important content is generated dynamically, the Playwright browser provider is invoked.
+6. Playwright loads the webpage and executes JavaScript.
+7. The rendered DOM is captured.
+8. The existing extraction services process the rendered HTML.
+9. The resulting information can be passed into the existing persistence and change-detection pipeline.
+
+### Proposed components
+
+**IWebsiteContentProvider**
+
+A common abstraction for retrieving webpage content.
+
+Potential implementations:
+- HttpWebsiteContentProvider
+- PlaywrightWebsiteContentProvider
+
+**WebsiteCollectionOrchestrator**
+
+Responsible for choosing the collection strategy.
+
+It will coordinate:
+- HTTP collection.
+- Evaluation of collection results.
+- Browser fallback.
+- Re-extraction using rendered HTML.
+
+### When should Playwright be used?
+
+| Situation | Preferred method |
+|---|---|
+| Static HTML contains the required information | HTTP |
+| JavaScript scripts exist but content is already in HTML | HTTP |
+| Important content is missing because it is dynamically generated | Playwright |
+| React, Angular or Vue page renders content after loading | Playwright when needed |
+| Relevant links are generated dynamically | Playwright |
+| Page requires browser interaction to reveal content | Playwright |
+| Temporary HTTP network failure | Retry HTTP before considering browser fallback |
+
+An empty extracted field alone should not automatically trigger browser rendering. The system needs to distinguish between genuinely missing information and content that was not available in the original HTML.
+
+### Integration principle
+
+Both collection engines should produce HTML that can be processed by the existing extraction pipeline.
+
+The goal is to reuse:
+- WebsitePageDiscoveryService.
+- ContactInformationExtractor.
+- AboutInformationExtractor.
+- GeneralPageInformationExtractor.
+- Existing persistence and change-detection services.
+
+This avoids creating duplicate extraction logic.
+
+### Additional engineering requirements
+
+Before using Playwright in production, the implementation should account for:
+- Browser and page lifecycle management.
+- Configurable navigation and extraction timeouts.
+- Limits on concurrent browser pages.
+- Browser process reuse.
+- Resource consumption.
+- URL validation and SSRF protection.
+- Redirect and subresource security.
+- Error handling and retry policies.
+
+**Status: Planned. No Playwright integration has been implemented yet.**
+
+# 9. Testing Progress
+
+Unit testing has been implemented using xUnit and EF Core InMemory where appropriate.
+
+## 9.1 Website Discovery and Extraction
+
+Unit tests have been implemented for website discovery and extraction components.
+
+## 9.2 GeneralPageInformationExtractor
+
+Five tests were implemented:
 - Extracts all expected information.
 - Removes duplicate headings, paragraphs and list items.
 - Removes unwanted navigation and page elements.
 - Rejects empty HTML.
 - Decodes HTML entities and normalizes whitespace.
 
-**GeneralPageCollectionService – 5 tests**
+All five extractor tests passed.
+
+## 9.3 GeneralPageCollectionService
+
+Five tests were added:
 - Successfully collects a valid page.
 - Rejects invalid URLs.
 - Handles HTTP errors.
 - Generates consistent hashes for unchanged content.
 - Generates different hashes when extracted content changes.
 
-All five extractor tests passed, and the five collection service tests were added. Their final execution result should be confirmed separately.
+The final execution result should be confirmed separately.
 
-## 6. Current Development Status
+## 9.4 Security Testing
+
+The tenant-isolation audit is ongoing.
+
+Cross-tenant integration tests and complete role-permission tests are still pending.
+
+# 10. Current Development Status
 
 | Component | Status |
 |---|---|
 | Website source management | Implemented |
-| Contact Page discovery and collection | Implemented |
-| About Page extraction | Implemented |
-| About Page persistence and history | Implemented |
+| Website page discovery | Implemented |
 | Recursive page discovery | Implemented |
 | Discovered Pages interface | Implemented |
+| Contact Page extraction | Implemented |
+| Contact Page persistence | Existing workflow implemented |
+| About Page extraction | Implemented |
+| About Page persistence | Implemented |
+| About Page change detection | Implemented |
+| About Page history | Implemented |
 | General Page Information Extractor | Implemented and tested |
 | General Page Collection Service | Implemented |
 | Products Details View | Implemented |
 | Services Details View | Implemented |
 | General Page persistence | Pending |
 | General Page change detection | Pending |
-| News Page intelligence | Pending |
-| Careers Page intelligence | Pending |
-| JavaScript-rendered website support | Pending |
+| Identity integration | Implemented |
+| PlatformAdmin seeding | Implemented |
+| Client ownership foundation | Implemented |
+| Tenant-scoped dashboard | Implemented and reviewed |
+| SourcesController tenant filtering | Reviewed |
+| Client creation | Pending |
+| ClientAdmin/ClientViewer management | Pending |
+| Complete tenant-isolation audit | In progress |
+| Cross-tenant security tests | Pending |
+| JavaScript-rendered collection | Planned |
+| Background collection worker | Not implemented |
+| News Intelligence | Pending |
+| Careers Intelligence | Pending |
+| Social Media Intelligence | Future development |
 
-## 7. Next Development Phase
+# 11. Recommended Development Roadmap
 
-The next development steps are:
+The development roadmap should prioritize completing the existing foundations before introducing additional collection capabilities.
 
-1. Implement `GeneralPagePersistenceService`.
-2. Save Products and Services collection snapshots in the existing `WebsiteCollection` table.
-3. Implement change detection for Products and Services pages.
+## Phase 1 – Complete Tenant Isolation
+
+1. Finish auditing all existing controller actions.
+2. Review every existing collection entry point.
+3. Verify source ownership before collection and persistence operations.
+4. Review access to snapshots and change records.
+5. Verify role-specific authorization.
+6. Implement and test cross-tenant access restrictions.
+7. Record any remaining security limitations.
+
+## Phase 2 – General Page Persistence
+
+1. Implement GeneralPagePersistenceService.
+2. Save Products and Services snapshots using the existing WebsiteCollection table.
+3. Implement change detection.
 4. Connect collection history to the details views.
-5. Add historical collection and change comparison interfaces.
-6. Improve extraction quality using different real-world website structures.
-7. Extend the same reusable pipeline to News and Careers pages.
-8. Evaluate selective JavaScript-rendered page support using Playwright .NET.
+5. Build historical comparison interfaces.
+6. Add appropriate persistence tests.
 
-## 8. Conclusion
+## Phase 3 – JavaScript-Rendered Website Support
 
-SocialWebIntelligence has progressed from a basic website collection application into a multi-page website intelligence platform.
+1. Install and verify Microsoft.Playwright.
+2. Implement Playwright-based rendered HTML retrieval.
+3. Introduce a common website content provider abstraction.
+4. Implement selective browser fallback.
+5. Integrate the rendering layer with WebsitePageDiscoveryService.
+6. Integrate it with Contact, About and General Page collection.
+7. Add timeout, concurrency and security controls.
+8. Test against static and JavaScript-heavy websites.
 
-The current implementation supports website page discovery, recursive crawling, Contact information extraction, About page intelligence, historical change tracking and initial Products and Services information extraction.
+## Phase 4 – Extend Website Intelligence
 
-The architecture is being developed around reusable extraction and collection services, with structured information stored as JSON and content hashes used to identify changes.
+1. Improve extraction against different website structures.
+2. Implement News Page Intelligence.
+3. Implement Careers Page Intelligence.
+4. Expand structured extraction and change tracking.
+5. Improve historical comparison interfaces.
 
-The next major milestone is to integrate the new General Page Collection pipeline with database persistence and historical change detection. This will allow the platform to move beyond simply discovering and displaying company webpages toward continuously monitoring and tracking changes in company information.
+## Phase 5 – Background Collection
 
-13 Nov 2026 - 
-Identity phase — execution plan
-1. Install and verify Identity dependencies
-   
-   Add Microsoft.AspNetCore.Identity.EntityFrameworkCore 9.0.0 and verify the build.
-   Package configuration provided
-2. Create the Client entity
-   
-   Represent each subscribing company as a separate client account.
-3. Create ApplicationUser
-   
-   Extend ASP.NET Core Identity users and associate client employees with their company.
-4. Update DbContext
-   
-   Integrate Identity tables and configure Client relationships without losing existing data.
-5. Create and apply migration
-   
-   Preserve existing monitored sources, collections and change history.
-6. Configure roles and authentication
-   
-   PlatformAdmin, ClientAdmin and ClientViewer, with login and logout.
-7. Implement authorization and client isolation
-   
-   Ensure one company's employees cannot access another company's data.
-8. Test the complete workflow
-   
-   Verify registration/account creation, login, roles, permissions and tenant isolation.
+1. Introduce .NET Worker Service.
+2. Implement scheduled collection.
+3. Add collection job tracking.
+4. Implement retry and failure handling.
+5. Prevent duplicate concurrent collection jobs.
+6. Add operational monitoring.
+
+## Phase 6 – Client Management
+
+1. Implement Client creation and management.
+2. Implement ClientAdmin account creation.
+3. Implement ClientViewer account creation.
+4. Implement client-specific permissions.
+5. Add account activation and deactivation.
+6. Test the complete multi-tenant workflow.
+
+## Phase 7 – Social Media Intelligence
+
+Extend the platform to collect publicly accessible information from supported social media platforms.
+
+The exact collection methods will depend on each platform's public access, technical restrictions and applicable terms.
+
+# 12. Architectural Principles
+
+The following principles should guide future development:
+
+1. **Incremental development:** Implement one capability at a time and verify it before proceeding.
+2. **Reuse existing services:** Avoid duplicating extraction, persistence and change-detection logic.
+3. **Separation of responsibilities:** Keep discovery, content retrieval, extraction, persistence and presentation separate.
+4. **Tenant isolation:** All client-owned data must be accessed through authenticated ownership checks.
+5. **Resource efficiency:** Use lightweight HTTP collection by default and browser rendering only when necessary.
+6. **Historical integrity:** Preserve previous collection snapshots and change records.
+7. **Testability:** Build unit and integration tests around important collection and security workflows.
+8. **Maintainability:** Prefer reusable services and clear interfaces over tightly coupled implementations.
+9. **Free and open-source technologies:** Prefer free tools and libraries, avoiding paid services unless explicitly approved.
+10. **Controlled changes:** Avoid unrelated refactoring when implementing individual features.
+
+# 13. Conclusion
+
+SocialWebIntelligence has evolved from a basic website collection application into a multi-page website intelligence platform with structured extraction, historical collection capabilities and a multi-tenant Identity foundation.
+
+The platform currently supports website page discovery, recursive crawling, Contact information extraction, About Page Intelligence, Products and Services information extraction, dashboard reporting and the initial implementation of multi-client access controls.
+
+The next immediate priorities are:
+
+1. Complete tenant-isolation verification.
+2. Implement persistence and historical change detection for Products and Services pages.
+3. Introduce selective JavaScript-rendered website collection using Playwright.
+
+The long-term objective is to develop a reusable intelligence platform capable of monitoring company websites, extracting structured information, tracking historical changes and eventually supporting broader business and social media intelligence capabilities.

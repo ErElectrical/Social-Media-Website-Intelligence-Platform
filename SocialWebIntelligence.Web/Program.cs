@@ -58,11 +58,11 @@ builder.Services.AddHttpClient<AboutPageCollectionService>(client =>
         "SocialWebIntelligence/1.0");
 });
 
-builder.Services.AddDbContext<SocialWebIntelligenceDbContext>(options =>
-    options.UseMySql(
-        connectionString,
-        ServerVersion.AutoDetect(connectionString)
-    ));
+//builder.Services.AddDbContext<SocialWebIntelligenceDbContext>(options =>
+//    options.UseMySql(
+//        connectionString,
+//        ServerVersion.AutoDetect(connectionString)
+//    ));
 
 
 //AddIdentity: Registers user and role management services.

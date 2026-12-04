@@ -22,6 +22,8 @@ public class DashboardViewModel
 
     public List<MonitoredSourceOverview> MonitoredSources { get; set; } = new();
 
+    public List<RecentCollectionActivity> RecentCollections { get; set; } = new();
+
     public int NeverCollected { get; set; }
 
     public int RecentlyCollected { get; set; }
@@ -73,4 +75,26 @@ public class MonitoredSourceOverview
     public bool IsActive { get; set; }
 
     public DateTime? LastCollectedAt { get; set; }
+}
+
+/// <summary>
+/// Represents a recent website collection displayed on the dashboard.
+/// </summary>
+public class RecentCollectionActivity
+{
+    public string CompanyName { get; set; } = string.Empty;
+
+    public string PageTitle { get; set; } = string.Empty;
+
+    public string PageUrl { get; set; } = string.Empty;
+
+    public string PageType { get; set; } = string.Empty;
+
+    public DateTime CollectedAt { get; set; }
+
+    public bool IsSuccessful { get; set; }
+
+    public int? HttpStatusCode { get; set; }
+
+    public string? ErrorMessage { get; set; }
 }
