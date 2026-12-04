@@ -1,10 +1,10 @@
 ﻿
 using HtmlAgilityPack;
 using SocialWebIntelligence.Core.DTOs;
-using SocialWebIntelligence.Core.Entities;
 using SocialWebIntelligence.Infrastructure.Collectors.WebSites;
 using System.Security.Cryptography;
 using System.Text;
+
 
 namespace SocialWebIntelligence.Infrastructure.Collectors.Websites;
 
@@ -14,16 +14,19 @@ namespace SocialWebIntelligence.Infrastructure.Collectors.Websites;
 /// </summary>
 public class WebsiteContactCollectionService
 {
-    private readonly HttpClient _httpClient;
+    private readonly IWebsiteContentProvider _contentProvider;
     private readonly WebsitePageDiscoveryService _pageDiscoveryService;
     private readonly ContactInformationExtractor _contactInformationExtractor;
+    private readonly HybridWebsiteContentProvider _hybridProvider;
 
     public WebsiteContactCollectionService(
-        HttpClient httpClient,
-        WebsitePageDiscoveryService pageDiscoveryService,
-        ContactInformationExtractor contactInformationExtractor)
+    IWebsiteContentProvider contentProvider,
+    HybridWebsiteContentProvider hybridProvider,
+    WebsitePageDiscoveryService pageDiscoveryService,
+    ContactInformationExtractor contactInformationExtractor)
     {
-        _httpClient = httpClient;
+        _contentProvider = contentProvider;
+        _hybridProvider = hybridProvider;
         _pageDiscoveryService = pageDiscoveryService;
         _contactInformationExtractor = contactInformationExtractor;
     }
@@ -41,19 +44,48 @@ public class WebsiteContactCollectionService
         if (string.IsNullOrWhiteSpace(contactPageUrl))
             return null;
 
-        // Step 2: Download the Contact Us page.
-        using var response = await _httpClient.GetAsync(
+        //// Step 2: Download the Contact Us page.
+        //var pageContent = await _contentProvider.GetPageAsync(
+        //    contactPageUrl,
+        //    cancellationToken);
+
+        //var html = pageContent.Html;
+
+        //// Step 3: Extract contact information.
+        //var contactInformation =
+        //    _contactInformationExtractor.Extract(html);
+
+        // Step 2: Download the Contact Us page using the normal provider.
+        var pageContent = await _contentProvider.GetPageAsync(
             contactPageUrl,
             cancellationToken);
 
-        response.EnsureSuccessStatusCode();
-
-        var html = await response.Content.ReadAsStringAsync(
-            cancellationToken);
+        var html = pageContent.Html;
 
         // Step 3: Extract contact information.
         var contactInformation =
             _contactInformationExtractor.Extract(html);
+
+        // Step 4: If no contact information was found,
+        // retry using a real browser to execute JavaScript.
+        if (!HasContactInformation(contactInformation))
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+
+            var renderedPage = await _hybridProvider.GetPageWithBrowserAsync(
+                contactPageUrl,
+                cancellationToken);
+
+            var renderedInformation =
+                _contactInformationExtractor.Extract(renderedPage.Html);
+
+            if (HasContactInformation(renderedInformation))
+            {
+                pageContent = renderedPage;
+                html = renderedPage.Html;
+                contactInformation = renderedInformation;
+            }
+        }
 
         // Step 4: Read the page title.
         var document = new HtmlDocument();
@@ -77,16 +109,24 @@ public class WebsiteContactCollectionService
         // Step 6: Return extracted data and collection metadata.
         return new WebsiteContactCollectionResult
         {
-            PageUrl = response.RequestMessage?.RequestUri?.AbsoluteUri
-                      ?? contactPageUrl,
+            PageUrl = pageContent.FinalUrl,
 
             PageTitle = pageTitle,
 
-            HttpStatusCode = (int)response.StatusCode,
+            HttpStatusCode = pageContent.StatusCode,
 
             ContentHash = contentHash,
 
             ContactInformation = contactInformation
         };
+    }
+
+ 
+    private static bool HasContactInformation(ContactInformation information)
+    {
+        return information.Emails.Count > 0
+            || information.PhoneNumbers.Count > 0
+            || information.Addresses.Count > 0
+            || information.SocialLinks.Values.Any(x => x.Count > 0);
     }
 }

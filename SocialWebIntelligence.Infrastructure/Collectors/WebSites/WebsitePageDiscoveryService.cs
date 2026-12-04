@@ -1,4 +1,5 @@
 ﻿using HtmlAgilityPack;
+using SocialWebIntelligence.Infrastructure.Collectors.Websites;
 using System;
 using System.Collections.Generic;
 using System.ComponentModel;
@@ -11,11 +12,13 @@ namespace SocialWebIntelligence.Infrastructure.Collectors.WebSites
 {
     public class WebsitePageDiscoveryService
     {
-        private readonly HttpClient _httpClient;
+        //private readonly HttpClient _httpClient;
 
-        public WebsitePageDiscoveryService(HttpClient httpClient)
+        private readonly IWebsiteContentProvider _contentProvider;
+
+        public WebsitePageDiscoveryService(IWebsiteContentProvider contentProvider)
         {
-            _httpClient = httpClient;
+            _contentProvider = contentProvider;
         }
 
 
@@ -91,9 +94,26 @@ namespace SocialWebIntelligence.Infrastructure.Collectors.WebSites
 
                 var current = pagesToVisit.Dequeue();
 
-                var html = await DownloadHtmlAsync(
-                    current.Url,
-                    cancellationToken);
+                string html;
+
+                try
+                {
+                    html = await DownloadHtmlAsync(
+                        current.Url,
+                        cancellationToken);
+                }
+                catch (OperationCanceledException)
+                    when (cancellationToken.IsCancellationRequested)
+                {
+                    throw;
+                }
+                catch (Exception ex) when (
+                    ex is HttpRequestException ||
+                    ex is TaskCanceledException)
+                {
+                    // Skip this page and continue discovering other pages.
+                    continue;
+                }
 
                 var document = new HtmlDocument();
                 document.LoadHtml(html);
@@ -220,29 +240,40 @@ namespace SocialWebIntelligence.Infrastructure.Collectors.WebSites
                 text.Contains(keyword, StringComparison.OrdinalIgnoreCase));
         }
 
+        //private async Task<string> DownloadHtmlAsync(
+        //    Uri uri,
+        //    CancellationToken cancellationToken)
+        //{
+        //    using var response = await _httpClient.GetAsync(
+        //        uri,
+        //        cancellationToken);
+
+        //    if (!response.IsSuccessStatusCode)
+        //    {
+        //        var errorContent = await response.Content.ReadAsStringAsync(
+        //            cancellationToken);
+
+        //        throw new HttpRequestException(
+        //            $"Website request failed. " +
+        //            $"URL: {uri} | " +
+        //            $"Status: {(int)response.StatusCode} " +
+        //            $"{response.ReasonPhrase} | " +
+        //            $"Response: {errorContent[..Math.Min(errorContent.Length, 500)]}");
+        //    }
+
+        //    return await response.Content.ReadAsStringAsync(
+        //        cancellationToken);
+        //}
+
         private async Task<string> DownloadHtmlAsync(
-            Uri uri,
-            CancellationToken cancellationToken)
+                Uri uri,
+                CancellationToken cancellationToken)
         {
-            using var response = await _httpClient.GetAsync(
-                uri,
+            var pageContent = await _contentProvider.GetPageAsync(
+                uri.ToString(),
                 cancellationToken);
 
-            if (!response.IsSuccessStatusCode)
-            {
-                var errorContent = await response.Content.ReadAsStringAsync(
-                    cancellationToken);
-
-                throw new HttpRequestException(
-                    $"Website request failed. " +
-                    $"URL: {uri} | " +
-                    $"Status: {(int)response.StatusCode} " +
-                    $"{response.ReasonPhrase} | " +
-                    $"Response: {errorContent[..Math.Min(errorContent.Length, 500)]}");
-            }
-
-            return await response.Content.ReadAsStringAsync(
-                cancellationToken);
+            return pageContent.Html;
         }
 
 

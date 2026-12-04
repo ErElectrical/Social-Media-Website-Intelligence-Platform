@@ -30,21 +30,25 @@ builder.Services.AddDbContext<SocialWebIntelligenceDbContext>(options =>
 
 //builder.Services.AddHttpClient<WebsitePageDiscoveryService>();
 builder.Services.AddTransient<ContactInformationExtractor>();
-builder.Services.AddHttpClient<WebsitePageDiscoveryService>(client =>
-{
-    client.Timeout = TimeSpan.FromSeconds(30);
+//builder.Services.AddHttpClient<WebsitePageDiscoveryService>(client =>
+//{
+//    client.Timeout = TimeSpan.FromSeconds(30);
 
-    client.DefaultRequestHeaders.UserAgent.ParseAdd(
-        "SocialWebIntelligence/1.0");
-});
+//    client.DefaultRequestHeaders.UserAgent.ParseAdd(
+//        "SocialWebIntelligence/1.0");
+//});
 
-builder.Services.AddHttpClient<WebsiteContactCollectionService>(client =>
-{
-    client.Timeout = TimeSpan.FromSeconds(30);
+builder.Services.AddScoped<WebsitePageDiscoveryService>();
 
-    client.DefaultRequestHeaders.UserAgent.ParseAdd(
-        "SocialWebIntelligence/1.0");
-});
+//builder.Services.AddHttpClient<WebsiteContactCollectionService>(client =>
+//{
+//    client.Timeout = TimeSpan.FromSeconds(30);
+
+//    client.DefaultRequestHeaders.UserAgent.ParseAdd(
+//        "SocialWebIntelligence/1.0");
+//});
+
+builder.Services.AddScoped<WebsiteContactCollectionService>();
 
 
 // Register the About extractor so it can be injected into the collector.
@@ -110,6 +114,23 @@ builder.Services.AddScoped<
     IUserClaimsPrincipalFactory<ApplicationUser>,
     ApplicationUserClaimsPrincipalFactory>();
 
+//builder.Services.AddHttpClient<HttpClientWebsiteContentProvider>();
+
+builder.Services.AddHttpClient<HttpClientWebsiteContentProvider>(client =>
+{
+    client.Timeout = TimeSpan.FromSeconds(30);
+
+    client.DefaultRequestHeaders.UserAgent.ParseAdd(
+        "SocialWebIntelligence/1.0");
+});
+
+//builder.Services.AddHttpClient<PlaywrightWebsiteContentProvider>();
+builder.Services.AddTransient<PlaywrightWebsiteContentProvider>();
+
+builder.Services.AddTransient<HybridWebsiteContentProvider>();
+
+builder.Services.AddTransient<IWebsiteContentProvider>(provider =>
+    provider.GetRequiredService<HybridWebsiteContentProvider>());
 // Add services to the container.
 builder.Services.AddControllersWithViews();
 
