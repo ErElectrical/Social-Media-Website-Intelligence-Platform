@@ -32,12 +32,13 @@ public class WebsiteCollectionPersistenceTests
     }
 
     private static WebsiteContactCollectionResult CreateResult(
-        ContactInformation information,
-        string hash)
+    ContactInformation information,
+    string hash,
+    string pageUrl = "https://test.com/contact")
     {
         return new WebsiteContactCollectionResult
         {
-            PageUrl = "https://test.com/contact",
+            PageUrl = pageUrl,
             PageTitle = "Contact Us",
             HttpStatusCode = 200,
             ContentHash = hash,
@@ -45,11 +46,73 @@ public class WebsiteCollectionPersistenceTests
         };
     }
 
+
+    [Fact]
+    public async Task DifferentContactPage_ShouldNotCompareAgainstAnotherPageSnapshot()
+    {
+        // Arrange
+        await using var context = await CreateContextAsync();
+
+        var normalizer = new ContactInformationNormalizer();
+
+        var service = new WebsiteCollectionPersistenceService(
+            context,
+            normalizer);
+
+        // First collection: Main contact page.
+        await service.SaveAsync(
+            1,
+            CreateResult(
+                new ContactInformation
+                {
+                    Emails = new() { "info@test.com" }
+                },
+                "hash-1",
+                "https://test.com/contact"));
+
+        // Act
+        // Second collection: A different contact page.
+        var result = await service.SaveAsync(
+            1,
+            CreateResult(
+                new ContactInformation
+                {
+                    Emails = new() { "sales@test.com" }
+                },
+                "hash-2",
+                "https://test.com/contact-us"));
+
+        // Assert
+        // A different page should be treated as a new collection.
+        Assert.Equal(
+            WebsiteCollectionSaveStatus.New,
+            result.Status);
+
+        // The new page's email should be reported as added,
+        // not as a replacement for the previous page's email.
+        Assert.Contains(result.Changes, x =>
+            x.Field == "Email" &&
+            x.ChangeType == "Added" &&
+            x.NewValue == "sales@test.com");
+
+        // Both pages should have independent historical snapshots.
+        Assert.Equal(
+            2,
+            await context.WebsiteCollections.CountAsync());
+    }
+
+
     [Fact]
     public async Task FirstCollection_ShouldReportAllValuesAsAdded()
     {
         await using var context = await CreateContextAsync();
-        var service = new WebsiteCollectionPersistenceService(context);
+        // Create the normalizer required by the persistence service.
+        var normalizer = new ContactInformationNormalizer();
+
+        // Create the persistence service with all required dependencies.
+        var service = new WebsiteCollectionPersistenceService(
+            context,
+            normalizer);
 
         var information = new ContactInformation
         {
@@ -83,7 +146,10 @@ public class WebsiteCollectionPersistenceTests
     public async Task ChangedEmail_ShouldReportRemovedAndAddedValues()
     {
         await using var context = await CreateContextAsync();
-        var service = new WebsiteCollectionPersistenceService(context);
+
+        // Create the normalizer required by the persistence service.
+        var normalizer = new ContactInformationNormalizer();
+        var service = new WebsiteCollectionPersistenceService(context, normalizer);
 
         await service.SaveAsync(1, CreateResult(
             new ContactInformation
@@ -114,7 +180,8 @@ public class WebsiteCollectionPersistenceTests
     public async Task AddedPhoneNumber_ShouldReportAdded()
     {
         await using var context = await CreateContextAsync();
-        var service = new WebsiteCollectionPersistenceService(context);
+        var normalizer = new ContactInformationNormalizer();
+        var service = new WebsiteCollectionPersistenceService(context, normalizer);
 
         await service.SaveAsync(1, CreateResult(
             new ContactInformation(), "hash-1"));
@@ -135,7 +202,8 @@ public class WebsiteCollectionPersistenceTests
     public async Task RemovedAddress_ShouldReportRemoved()
     {
         await using var context = await CreateContextAsync();
-        var service = new WebsiteCollectionPersistenceService(context);
+        var normalizer = new ContactInformationNormalizer();
+        var service = new WebsiteCollectionPersistenceService(context, normalizer);
 
         await service.SaveAsync(1, CreateResult(
             new ContactInformation
@@ -156,7 +224,8 @@ public class WebsiteCollectionPersistenceTests
     public async Task ChangedSocialLink_ShouldReportRemovedAndAdded()
     {
         await using var context = await CreateContextAsync();
-        var service = new WebsiteCollectionPersistenceService(context);
+        var normalizer = new ContactInformationNormalizer();
+        var service = new WebsiteCollectionPersistenceService(context, normalizer);
 
         await service.SaveAsync(1, CreateResult(
             new ContactInformation
@@ -191,7 +260,8 @@ public class WebsiteCollectionPersistenceTests
     public async Task SameHash_ShouldReturnUnchangedWithoutInsertingSnapshot()
     {
         await using var context = await CreateContextAsync();
-        var service = new WebsiteCollectionPersistenceService(context);
+        var normalizer = new ContactInformationNormalizer();
+        var service = new WebsiteCollectionPersistenceService(context, normalizer);
 
         var information = new ContactInformation
         {
@@ -213,7 +283,8 @@ public class WebsiteCollectionPersistenceTests
     public async Task MultipleChanges_ShouldReportEveryDifference()
     {
         await using var context = await CreateContextAsync();
-        var service = new WebsiteCollectionPersistenceService(context);
+        var normalizer = new ContactInformationNormalizer();
+        var service = new WebsiteCollectionPersistenceService(context, normalizer);
 
         await service.SaveAsync(1, CreateResult(
             new ContactInformation
@@ -237,7 +308,8 @@ public class WebsiteCollectionPersistenceTests
     public async Task ChangedEmail_ShouldPersistChangesAgainstNewSnapshot()
     {
         await using var context = await CreateContextAsync();
-        var service = new WebsiteCollectionPersistenceService(context);
+        var normalizer = new ContactInformationNormalizer();
+        var service = new WebsiteCollectionPersistenceService(context, normalizer);
 
         // Save the original contact information.
         await service.SaveAsync(1, CreateResult(
@@ -275,7 +347,8 @@ public class WebsiteCollectionPersistenceTests
     public async Task SameHash_ShouldNotCreateAdditionalChangeRecords()
     {
         await using var context = await CreateContextAsync();
-        var service = new WebsiteCollectionPersistenceService(context);
+        var normalizer = new ContactInformationNormalizer();
+        var service = new WebsiteCollectionPersistenceService(context, normalizer);
 
         var information = new ContactInformation
         {
@@ -291,5 +364,89 @@ public class WebsiteCollectionPersistenceTests
         var changesAfter = await context.WebsiteCollectionChanges.CountAsync();
 
         Assert.Equal(changesBefore, changesAfter);
+    }
+
+    [Fact]
+    public async Task FormattingOnlyChanges_ShouldNotCreateFalseChangeRecords()
+    {
+        // Arrange: Create an isolated database and persistence service.
+        await using var context = await CreateContextAsync();
+
+        var normalizer = new ContactInformationNormalizer();
+
+        var service = new WebsiteCollectionPersistenceService(
+            context,
+            normalizer);
+
+        // Save the original contact information.
+        await service.SaveAsync(1, CreateResult(
+            new ContactInformation
+            {
+                Emails = new() { "Info@Test.com" },
+                Addresses = new() { "  10   Main Street, Delhi  " }
+            },
+            "hash-1"));
+
+        // Act: Collect the same information with different formatting.
+        var result = await service.SaveAsync(1, CreateResult(
+            new ContactInformation
+            {
+                Emails = new() { "info@test.com" },
+                Addresses = new() { "10 Main Street, Delhi" }
+            },
+            "hash-2"));
+
+        // Assert: No actual contact information changes were detected.
+        Assert.Equal(WebsiteCollectionSaveStatus.Changed, result.Status);
+        Assert.Empty(result.Changes);
+
+        // Verify that no additional change records were persisted.
+        Assert.Equal(2, await context.WebsiteCollections.CountAsync());
+        Assert.Equal(2, await context.WebsiteCollectionChanges.CountAsync());
+    }
+
+    [Fact]
+    public async Task SaveAsync_ShouldPreserveOriginalValuesInSnapshotJson()
+    {
+        // Arrange: Create an isolated database and persistence service.
+        await using var context = await CreateContextAsync();
+
+        var normalizer = new ContactInformationNormalizer();
+
+        var service = new WebsiteCollectionPersistenceService(
+            context,
+            normalizer);
+
+        // These values intentionally contain formatting differences.
+        var originalInformation = new ContactInformation
+        {
+            Emails = new() { "  Info@Test.com  " },
+            Addresses = new() { "  10   Main Street, Delhi  " }
+        };
+
+        // Act: Save the original extracted information.
+        var result = await service.SaveAsync(
+            1,
+            CreateResult(originalInformation, "hash-1"));
+
+        // Read the saved snapshot JSON.
+        var savedInformation =
+            System.Text.Json.JsonSerializer.Deserialize<ContactInformation>(
+                result.Collection.ExtractedDataJson,
+                new System.Text.Json.JsonSerializerOptions
+                {
+                    PropertyNameCaseInsensitive = true
+                });
+
+        // Assert: Original formatting must remain unchanged.
+        Assert.NotNull(savedInformation);
+
+        Assert.Equal(
+            "  Info@Test.com  ",
+            Assert.Single(savedInformation.Emails));
+
+        Assert.Equal(
+            "  10   Main Street, Delhi  ",
+            Assert.Single(savedInformation.Addresses));
     }
 }

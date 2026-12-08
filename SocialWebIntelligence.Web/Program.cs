@@ -131,6 +131,10 @@ builder.Services.AddTransient<HybridWebsiteContentProvider>();
 
 builder.Services.AddTransient<IWebsiteContentProvider>(provider =>
     provider.GetRequiredService<HybridWebsiteContentProvider>());
+
+// Registers the contact information normalizer.
+// Transient lifetime is suitable because this class has no internal state.
+builder.Services.AddTransient<ContactInformationNormalizer>();
 // Add services to the container.
 builder.Services.AddControllersWithViews();
 

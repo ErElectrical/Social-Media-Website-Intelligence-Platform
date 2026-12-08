@@ -34,6 +34,10 @@ public sealed class HybridWebsiteContentProvider : IWebsiteContentProvider
 
             if (!IsLikelyIncompleteHtml(content.Html))
             {
+                _logger.LogDebug(
+                    "HTTP returned sufficient HTML for {Url}.",
+                    url);
+
                 return content;
             }
 

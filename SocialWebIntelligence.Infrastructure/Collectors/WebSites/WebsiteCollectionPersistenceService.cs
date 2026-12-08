@@ -16,10 +16,16 @@ public class WebsiteCollectionPersistenceService
 {
     private readonly SocialWebIntelligenceDbContext _dbContext;
 
+    // Handles normalization of extracted contact information
+    // before historical comparison.
+    private readonly ContactInformationNormalizer _normalizer;
+
     public WebsiteCollectionPersistenceService(
-        SocialWebIntelligenceDbContext dbContext)
+        SocialWebIntelligenceDbContext dbContext,
+        ContactInformationNormalizer normalizer)
     {
         _dbContext = dbContext;
+        _normalizer = normalizer;
     }
 
     public async Task<WebsiteCollectionSaveResult> SaveAsync(
@@ -65,11 +71,24 @@ public class WebsiteCollectionPersistenceService
                 $"Monitored source {monitoredSourceId} does not exist.");
         }
 
-        // Step 3: Find the latest successful Contact collection.
+        // Step 3: Find the latest successful collection for the SAME contact page.
+        //
+        // A monitored website may have multiple contact-related pages:
+        //
+        // https://example.com/contact
+        // https://example.com/contact-us
+        // https://example.com/about/contact
+        //
+        // Each page must maintain its own historical collection.
+        //
+        // Otherwise, information extracted from one page could incorrectly
+        // be compared against information extracted from another page.
+
         var previousCollection = await _dbContext.WebsiteCollections
             .Where(collection =>
                 collection.MonitoredSourceId == monitoredSourceId &&
                 collection.PageType == "Contact" &&
+                collection.PageUrl == result.PageUrl &&
                 collection.IsSuccessful)
             .OrderByDescending(collection => collection.CollectedAt)
             .ThenByDescending(collection => collection.Id)
@@ -115,12 +134,33 @@ public class WebsiteCollectionPersistenceService
             status = WebsiteCollectionSaveStatus.Changed;
         }
 
-        // Step 5: Compare old and new contact information.
-        var changes = CompareContactInformation(
-            previousInformation,
-            result.ContactInformation);
 
-        // Step 6: Serialize the new contact information.
+
+        // Step 5: Normalize the newly extracted contact information.
+        //
+        // Normalization creates a new object and does not modify the original.
+        // This helps prevent formatting differences from being reported
+        // as actual changes in company contact information.
+
+        var normalizedCurrentInformation = _normalizer.Normalize(result.ContactInformation);
+
+
+
+        // Step 6: Compare normalized old and new contact information.
+        //
+        // Previous information was extracted from the historical JSON snapshot.
+        // Normalize it as well so both collections use the same comparison rules.
+        var normalizedPreviousInformation = _normalizer.Normalize(previousInformation);
+
+        var changes = CompareContactInformation(
+            normalizedPreviousInformation,
+            normalizedCurrentInformation);
+
+        // Step 7: Serialize the ORIGINAL extracted contact information.
+        //
+        // Important: We deliberately store the original values rather than
+        // the normalized values. This preserves the actual extracted data
+        // for historical records and future analysis.
         var extractedDataJson = JsonSerializer.Serialize(
             result.ContactInformation,
             new JsonSerializerOptions
@@ -128,6 +168,23 @@ public class WebsiteCollectionPersistenceService
                 PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
                 WriteIndented = true
             });
+
+
+
+
+        //// Step 5: Compare old and new contact information.
+        //var changes = CompareContactInformation(
+        //    previousInformation,
+        //    result.ContactInformation);
+
+        //// Step 6: Serialize the new contact information.
+        //var extractedDataJson = JsonSerializer.Serialize(
+        //    result.ContactInformation,
+        //    new JsonSerializerOptions
+        //    {
+        //        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+        //        WriteIndented = true
+        //    });
 
         // Step 7: Create a new historical snapshot.
         var collection = new WebsiteCollection
