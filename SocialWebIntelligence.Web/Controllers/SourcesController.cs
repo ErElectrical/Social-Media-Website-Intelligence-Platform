@@ -27,6 +27,20 @@ namespace SocialWebIntelligence.Web.Controllers
 
         private readonly GeneralPageCollectionService _generalPageCollectionService;
 
+        // Collects structured information from individual news articles.
+        private readonly NewsPageCollectionService _newsPageCollectionService;
+
+        // Saves news article snapshots and detects content changes.
+        private readonly NewsPagePersistenceService _newsPagePersistenceService;
+
+        // Discovers individual article URLs from News listing pages.
+        private readonly NewsArticleDiscoveryService _newsArticleDiscoveryService;
+
+        private readonly ILogger<SourcesController> _logger;
+
+        // Discovers article URLs from News listing pages.
+
+
         private int? CurrentClientId =>
                 int.TryParse(
                     User.FindFirstValue("ClientId"),
@@ -43,7 +57,12 @@ namespace SocialWebIntelligence.Web.Controllers
             AboutPagePersistenceService aboutPagePersistenceService,
             AboutPageCollectionService aboutPageCollectionService,
             WebsitePageDiscoveryService pageDiscoveryService,
-            GeneralPageCollectionService generalPageCollectionService)
+            GeneralPageCollectionService generalPageCollectionService,
+            NewsPageCollectionService newsPageCollectionService,
+            NewsPagePersistenceService newsPagePersistenceService,
+            NewsArticleDiscoveryService newsArticleDiscoveryService,
+            ILogger<SourcesController> logger
+            )
         {
             _context = context;
             _collectionService = collectionService;
@@ -52,6 +71,11 @@ namespace SocialWebIntelligence.Web.Controllers
             _aboutPageCollectionService = aboutPageCollectionService;
             _pageDiscoveryService = pageDiscoveryService;
             _generalPageCollectionService = generalPageCollectionService;
+            _newsArticleDiscoveryService = newsArticleDiscoveryService;
+            _newsPageCollectionService = newsPageCollectionService;
+            _newsPagePersistenceService = newsPagePersistenceService;
+            _logger = logger;
+
         }
         public async Task<IActionResult> Index()
         {
@@ -373,6 +397,127 @@ namespace SocialWebIntelligence.Web.Controllers
                 {
                     TempData["AboutStatus"] = "No About page discovered.";
                 }
+
+
+                // ---------------------------------------------------------
+                // Step 5: Discover News listing pages.
+                // ---------------------------------------------------------
+
+                var newsDiscoveryPages = await _pageDiscoveryService.DiscoverPagesAsync(
+                    source.Url,
+                    cancellationToken);
+
+                var newsListingPages = newsDiscoveryPages
+                    .Where(x => x.PageType == "News")
+                    .Select(x => x.PageUrl)
+                    .Distinct(StringComparer.OrdinalIgnoreCase)
+                    .ToList();
+
+                // Track article URLs so the same article discovered from
+                // multiple News listing pages is collected only once.
+                var discoveredArticleUrls = new HashSet<string>(
+                    StringComparer.OrdinalIgnoreCase);
+
+                int newArticles = 0;
+                int changedArticles = 0;
+                int unchangedArticles = 0;
+                int failedArticles = 0;
+
+                foreach (var listingUrl in newsListingPages)
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+
+                    try
+                    {
+                        // -------------------------------------------------
+                        // Step 6: Find individual article URLs.
+                        // -------------------------------------------------
+
+                        var articleUrls = await _newsArticleDiscoveryService.DiscoverAsync(
+                            listingUrl,
+                            cancellationToken);
+
+                        foreach (var articleUrl in articleUrls)
+                        {
+                            cancellationToken.ThrowIfCancellationRequested();
+
+                            // Avoid processing the same article twice in this run.
+                            if (!discoveredArticleUrls.Add(articleUrl))
+                                continue;
+
+                            try
+                            {
+                                // ---------------------------------------------
+                                // Step 7: Download and extract article details.
+                                // ---------------------------------------------
+
+                                var newsResult = await _newsPageCollectionService.CollectAsync(
+                                    articleUrl,
+                                    cancellationToken);
+
+                                // ---------------------------------------------
+                                // Step 8: Save the article and detect changes.
+                                // ---------------------------------------------
+
+                                var newsSaveResult = await _newsPagePersistenceService.SaveAsync(
+                                    source.Id,
+                                    newsResult,
+                                    cancellationToken);
+
+                                switch (newsSaveResult.Status)
+                                {
+                                    case WebsiteCollectionSaveStatus.New:
+                                        newArticles++;
+                                        break;
+
+                                    case WebsiteCollectionSaveStatus.Changed:
+                                        changedArticles++;
+                                        break;
+
+                                    case WebsiteCollectionSaveStatus.Unchanged:
+                                        unchangedArticles++;
+                                        break;
+                                }
+                            }
+                            catch (OperationCanceledException)
+                                when (cancellationToken.IsCancellationRequested)
+                            {
+                                throw;
+                            }
+                            catch (Exception ex)
+                            {
+                                failedArticles++;
+
+                                _logger.LogError(
+                                    ex,
+                                    "News article collection failed for {ArticleUrl}",
+                                    articleUrl);
+                            }
+                        }
+                    }
+                    catch (OperationCanceledException)
+                        when (cancellationToken.IsCancellationRequested)
+                    {
+                        throw;
+                    }
+                    catch (Exception ex)
+                    {
+                        failedArticles++;
+
+                        _logger.LogError(
+                            ex,
+                            "News listing discovery failed for {ListingUrl}",
+                            listingUrl);
+                    }
+                }
+
+                // Display News collection results on the Sources page.
+                TempData["NewsStatus"] =
+                    $"News: {newArticles} new, " +
+                    $"{changedArticles} changed, " +
+                    $"{unchangedArticles} unchanged, " +
+                    $"{failedArticles} failed.";
+
                 // Step 5: Update the last collection timestamp.
                 source.LastCollectedAt = DateTime.UtcNow;
 

@@ -1,6 +1,7 @@
 ﻿
 using SocialWebIntelligence.Infrastructure.Collectors.Websites;
 using SocialWebIntelligence.Infrastructure.Collectors.WebSites;
+using Microsoft.Extensions.Logging.Abstractions;
 using System.Text.Json;
 using Xunit;
 using Xunit.Abstractions;
@@ -21,25 +22,39 @@ public class WebsiteLiveCollectionTests
     {
         const string websiteUrl = "https://jasch.net.in/";
 
-        using var discoveryHttpClient = new HttpClient();
-        using var collectionHttpClient = new HttpClient();
+        // Create one HTTP client for actual website requests.
+        using var httpClient = new HttpClient();
 
-        discoveryHttpClient.Timeout = TimeSpan.FromSeconds(30);
-        collectionHttpClient.Timeout = TimeSpan.FromSeconds(30);
+        httpClient.Timeout = TimeSpan.FromSeconds(30);
 
-        discoveryHttpClient.DefaultRequestHeaders.UserAgent.ParseAdd(
+        httpClient.DefaultRequestHeaders.UserAgent.ParseAdd(
             "SocialWebIntelligence/1.0");
 
-        collectionHttpClient.DefaultRequestHeaders.UserAgent.ParseAdd(
-            "SocialWebIntelligence/1.0");
+        // Create the HTTP content provider.
+        var httpProvider = new HttpClientWebsiteContentProvider(
+            httpClient);
 
-        var discoveryService =
-            new WebsitePageDiscoveryService(discoveryHttpClient);
+        // Create the Playwright content provider.
+        var playwrightProvider = new PlaywrightWebsiteContentProvider();
 
+        // Create the hybrid provider.
+        // It tries HTTP first and uses Playwright when required.
+        var hybridProvider = new HybridWebsiteContentProvider(
+            httpProvider,
+            playwrightProvider,
+            NullLogger<HybridWebsiteContentProvider>.Instance);
+
+        // Page discovery now uses the hybrid provider.
+        var discoveryService = new WebsitePageDiscoveryService(
+            hybridProvider);
+
+        // Create contact information extractor.
         var extractor = new ContactInformationExtractor();
 
+        // Create the collection service with all four dependencies.
         var collectionService = new WebsiteContactCollectionService(
-            collectionHttpClient,
+            hybridProvider,
+            hybridProvider,
             discoveryService,
             extractor);
 

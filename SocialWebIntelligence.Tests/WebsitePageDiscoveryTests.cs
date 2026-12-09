@@ -1,4 +1,5 @@
 ﻿using SocialWebIntelligence.Infrastructure.Collectors.WebSites;
+using SocialWebIntelligence.Infrastructure.Collectors.Websites;
 using System.Net;
 using Xunit;
 
@@ -285,24 +286,26 @@ public class WebsitePageDiscoveryTests
 
 
     // Creates a service with a simulated HTTP response.
+
+    // Creates a service using a simulated website content provider.
     private static WebsitePageDiscoveryService CreateService(
         string html,
         HttpStatusCode statusCode = HttpStatusCode.OK)
     {
-        var handler = new FakeHttpMessageHandler(html, statusCode);
+        var contentProvider = new FakeWebsiteContentProvider(
+            html,
+            statusCode);
 
-        var httpClient = new HttpClient(handler);
-
-        return new WebsitePageDiscoveryService(httpClient);
+        return new WebsitePageDiscoveryService(contentProvider);
     }
 
-    // Simulates a website without making a real internet request.
-    private class FakeHttpMessageHandler : HttpMessageHandler
+    // Simulates website responses without making real internet requests.
+    private sealed class FakeWebsiteContentProvider : IWebsiteContentProvider
     {
         private readonly string _html;
         private readonly HttpStatusCode _statusCode;
 
-        public FakeHttpMessageHandler(
+        public FakeWebsiteContentProvider(
             string html,
             HttpStatusCode statusCode)
         {
@@ -310,14 +313,27 @@ public class WebsitePageDiscoveryTests
             _statusCode = statusCode;
         }
 
-        protected override Task<HttpResponseMessage> SendAsync(
-            HttpRequestMessage request,
-            CancellationToken cancellationToken)
+        public Task<WebsitePageContent> GetPageAsync(
+            string url,
+            CancellationToken cancellationToken = default)
         {
-            return Task.FromResult(new HttpResponseMessage(_statusCode)
+            cancellationToken.ThrowIfCancellationRequested();
+
+            // Simulate the behavior of HttpClientWebsiteContentProvider.
+            if ((int)_statusCode < 200 || (int)_statusCode >= 300)
             {
-                Content = new StringContent(_html)
-            });
+                throw new HttpRequestException(
+                    $"Simulated HTTP error: {(int)_statusCode}",
+                    null,
+                    _statusCode);
+            }
+
+            return Task.FromResult(
+                new WebsitePageContent(
+                    _html,
+                    (int)_statusCode,
+                    url));
         }
     }
+
 }

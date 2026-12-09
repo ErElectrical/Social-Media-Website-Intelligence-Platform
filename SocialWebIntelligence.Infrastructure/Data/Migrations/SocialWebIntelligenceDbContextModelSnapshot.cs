@@ -202,6 +202,9 @@ namespace SocialWebIntelligence.Infrastructure.Data.Migrations
                     b.Property<bool>("IsActive")
                         .HasColumnType("tinyint(1)");
 
+                    b.Property<DateTime?>("LastAttemptedAt")
+                        .HasColumnType("datetime(6)");
+
                     b.Property<DateTime?>("LastCollectedAt")
                         .HasColumnType("datetime(6)");
 

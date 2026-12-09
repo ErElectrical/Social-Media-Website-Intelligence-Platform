@@ -104,6 +104,15 @@ builder.Services.ConfigureApplicationCookie(options =>
 
 // Persistence service uses EF Core DbContext, not HttpClient.
 builder.Services.AddScoped<AboutPagePersistenceService>();
+
+builder.Services.AddScoped<NewsInformationExtractor>();
+
+builder.Services.AddScoped<NewsPageCollectionService>();
+
+builder.Services.AddScoped<NewsPagePersistenceService>();
+
+builder.Services.AddScoped<NewsArticleDiscoveryService>();
+
 builder.Services.AddScoped<WebsiteCollectionPersistenceService>();
 
 builder.Services.AddScoped<GeneralPageInformationExtractor>();

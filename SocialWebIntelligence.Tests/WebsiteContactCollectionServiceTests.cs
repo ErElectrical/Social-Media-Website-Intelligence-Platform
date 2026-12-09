@@ -1,7 +1,7 @@
 ﻿
 using SocialWebIntelligence.Infrastructure.Collectors.Websites;
 using SocialWebIntelligence.Infrastructure.Collectors.WebSites;
-using System.Net;
+using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
 
 namespace SocialWebIntelligence.Tests;
@@ -11,7 +11,7 @@ public class WebsiteContactCollectionServiceTests
     [Fact]
     public async Task CollectAsync_ReturnsExtractedContactInformation()
     {
-        // Arrange: HTML returned by the company homepage.
+        // Arrange: Homepage HTML.
         var homePageHtml = """
             <html>
                 <body>
@@ -21,7 +21,7 @@ public class WebsiteContactCollectionServiceTests
             </html>
             """;
 
-        // Arrange: HTML returned by the Contact Us page.
+        // Arrange: Contact page HTML.
         var contactPageHtml = """
             <html>
                 <body>
@@ -36,32 +36,50 @@ public class WebsiteContactCollectionServiceTests
             </html>
             """;
 
-        // Create HTTP clients with fake responses.
-        var discoveryHttpClient = new HttpClient(
-            new FakeHttpMessageHandler(homePageHtml));
+        // Use a fake provider to avoid real network requests.
+        var contentProvider = new FakeWebsiteContentProvider(
+            new Dictionary<string, string>
+            {
+                ["https://example.com"] = homePageHtml,
+                ["https://example.com/contact-us"] = contactPageHtml
+            });
 
-        var collectionHttpClient = new HttpClient(
-            new FakeHttpMessageHandler(contactPageHtml));
-
-        // Create the required dependencies.
+        // Create the page discovery service.
         var discoveryService =
-            new WebsitePageDiscoveryService(discoveryHttpClient);
+            new WebsitePageDiscoveryService(contentProvider);
 
+        // Create the extractor.
         var extractor = new ContactInformationExtractor();
 
+        // Hybrid provider is required by the current service constructor.
+        // It is not expected to invoke Playwright in this test because
+        // the fake provider already returns the contact information.
+        var httpProvider = new HttpClientWebsiteContentProvider(
+            new HttpClient());
+
+        var playwrightProvider = new PlaywrightWebsiteContentProvider();
+
+        var hybridProvider = new HybridWebsiteContentProvider(
+            httpProvider,
+            playwrightProvider,
+            NullLogger<HybridWebsiteContentProvider>.Instance);
+
         var collectionService = new WebsiteContactCollectionService(
-            collectionHttpClient,
+            contentProvider,
+            hybridProvider,
             discoveryService,
             extractor);
 
-        // Act: Execute the actual collection service.
+        // Act.
         var result = await collectionService.CollectAsync(
             "https://example.com");
 
-        // Assert: Verify extracted information.
+        // Assert.
         Assert.NotNull(result);
 
-        Assert.Contains("info@example.com", result.ContactInformation.Emails);
+        Assert.Contains(
+            "info@example.com",
+            result.ContactInformation.Emails);
 
         Assert.Contains(
             "+91 9876543210",
@@ -71,13 +89,15 @@ public class WebsiteContactCollectionServiceTests
             "Bahadurgarh, Haryana, India",
             result.ContactInformation.Addresses);
 
-        Assert.Contains("LinkedIn", result.ContactInformation.SocialLinks.Keys);
+        Assert.Contains(
+            "LinkedIn",
+            result.ContactInformation.SocialLinks.Keys);
     }
 
     [Fact]
     public async Task CollectAsync_ReturnsNull_WhenContactPageIsNotFound()
     {
-        // Homepage without a Contact Us link.
+        // Arrange: Homepage without a Contact Us link.
         var homePageHtml = """
             <html>
                 <body>
@@ -87,51 +107,68 @@ public class WebsiteContactCollectionServiceTests
             </html>
             """;
 
-        var discoveryHttpClient = new HttpClient(
-            new FakeHttpMessageHandler(homePageHtml));
-
-        var collectionHttpClient = new HttpClient(
-            new FakeHttpMessageHandler("<html></html>"));
+        var contentProvider = new FakeWebsiteContentProvider(
+            new Dictionary<string, string>
+            {
+                ["https://example.com"] = homePageHtml
+            });
 
         var discoveryService =
-            new WebsitePageDiscoveryService(discoveryHttpClient);
+            new WebsitePageDiscoveryService(contentProvider);
 
         var extractor = new ContactInformationExtractor();
 
+        var httpProvider = new HttpClientWebsiteContentProvider(
+            new HttpClient());
+
+        var playwrightProvider = new PlaywrightWebsiteContentProvider();
+
+        var hybridProvider = new HybridWebsiteContentProvider(
+            httpProvider,
+            playwrightProvider,
+            NullLogger<HybridWebsiteContentProvider>.Instance);
+
         var collectionService = new WebsiteContactCollectionService(
-            collectionHttpClient,
+            contentProvider,
+            hybridProvider,
             discoveryService,
             extractor);
 
-        // Act
+        // Act.
         var result = await collectionService.CollectAsync(
             "https://example.com");
 
-        // Assert
+        // Assert.
         Assert.Null(result);
     }
 
     /// <summary>
-    /// Returns predefined HTML instead of making real HTTP requests.
+    /// Simulates website responses without making real HTTP requests.
     /// </summary>
-    private class FakeHttpMessageHandler : HttpMessageHandler
+    private sealed class FakeWebsiteContentProvider : IWebsiteContentProvider
     {
-        private readonly string _html;
+        private readonly Dictionary<string, string> _pages;
 
-        public FakeHttpMessageHandler(string html)
+        public FakeWebsiteContentProvider(
+            Dictionary<string, string> pages)
         {
-            _html = html;
+            _pages = pages;
         }
 
-        protected override Task<HttpResponseMessage> SendAsync(
-            HttpRequestMessage request,
-            CancellationToken cancellationToken)
+        public Task<WebsitePageContent> GetPageAsync(
+            string url,
+            CancellationToken cancellationToken = default)
         {
-            return Task.FromResult(new HttpResponseMessage(
-                HttpStatusCode.OK)
+            cancellationToken.ThrowIfCancellationRequested();
+
+            if (!_pages.TryGetValue(url, out var html))
             {
-                Content = new StringContent(_html)
-            });
+                throw new HttpRequestException(
+                    $"Test page not configured: {url}");
+            }
+
+            return Task.FromResult(
+                new WebsitePageContent(html, 200, url));
         }
     }
 }

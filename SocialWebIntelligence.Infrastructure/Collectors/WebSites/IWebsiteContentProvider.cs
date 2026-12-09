@@ -11,7 +11,7 @@ namespace SocialWebIntelligence.Infrastructure.Collectors.Websites
             CancellationToken cancellationToken = default);
     }
 
-    public sealed class WebsitePageContent
+    public  sealed class WebsitePageContent
     {
         public string Html { get; }
         public int StatusCode { get; }

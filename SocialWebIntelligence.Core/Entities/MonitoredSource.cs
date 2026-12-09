@@ -24,5 +24,9 @@ namespace SocialWebIntelligence.Core.Entities
 
         public DateTime? LastCollectedAt { get; set; }
 
+
+        public DateTime? LastAttemptedAt { get; set; }
+
+
     }
 }
