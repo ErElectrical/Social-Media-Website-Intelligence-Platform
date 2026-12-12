@@ -17,7 +17,6 @@ builder.Services.AddDbContext<SocialWebIntelligenceDbContext>(options =>
         connectionString,
         ServerVersion.AutoDetect(connectionString)
     ));
-
 //Dependency Injection separates the responsibility of using a dependency from the responsibility of creating and managing that dependency.
 //Registration Lifetime	Meaning
 //AddTransient	Transient	New instance whenever requested
@@ -26,7 +25,6 @@ builder.Services.AddDbContext<SocialWebIntelligenceDbContext>(options =>
 //AddHttpClient	Typed HTTP client	Creates a typed client with managed HTTP handler lifecycle
 
 //We chose transient for the stateless extractor and typed HTTP clients for the two services that perform HTTP operations.
-
 
 //builder.Services.AddHttpClient<WebsitePageDiscoveryService>();
 builder.Services.AddTransient<ContactInformationExtractor>();
@@ -71,21 +69,14 @@ builder.Services.AddHttpClient<AboutPageCollectionService>(client =>
 
 //AddIdentity: Registers user and role management services.
 
-
-
 //AddEntityFrameworkStores: Uses your existing MariaDB DbContext to store users, roles, claims and login-related data.
-
-
 
 //AddDefaultTokenProviders: Enables token generation for features such as password reset and email confirmation.
 
-
-
 //LoginPath: Redirects unauthenticated users to our future custom login page.
 
-
-
 //AccessDeniedPath: Defines where users go when they lack permission.
+
 // ASP.NET Core Identity configuration
 builder.Services
     .AddIdentity<ApplicationUser, IdentityRole>()
@@ -118,6 +109,8 @@ builder.Services.AddScoped<WebsiteCollectionPersistenceService>();
 builder.Services.AddScoped<GeneralPageInformationExtractor>();
 
 builder.Services.AddHttpClient<GeneralPageCollectionService>();
+
+builder.Services.AddScoped<GeneralPagePersistenceService>();
 
 builder.Services.AddScoped<
     IUserClaimsPrincipalFactory<ApplicationUser>,

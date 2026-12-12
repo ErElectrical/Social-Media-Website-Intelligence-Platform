@@ -41,6 +41,11 @@ namespace SocialWebIntelligence.Web.Controllers
         // Discovers article URLs from News listing pages.
 
 
+        //
+        private readonly GeneralPagePersistenceService _generalPagePersistenceService;
+
+
+
         private int? CurrentClientId =>
                 int.TryParse(
                     User.FindFirstValue("ClientId"),
@@ -61,7 +66,9 @@ namespace SocialWebIntelligence.Web.Controllers
             NewsPageCollectionService newsPageCollectionService,
             NewsPagePersistenceService newsPagePersistenceService,
             NewsArticleDiscoveryService newsArticleDiscoveryService,
-            ILogger<SourcesController> logger
+            ILogger<SourcesController> logger,
+            GeneralPagePersistenceService generalPagePersistenceService
+
             )
         {
             _context = context;
@@ -75,7 +82,7 @@ namespace SocialWebIntelligence.Web.Controllers
             _newsPageCollectionService = newsPageCollectionService;
             _newsPagePersistenceService = newsPagePersistenceService;
             _logger = logger;
-
+            _generalPagePersistenceService = generalPagePersistenceService;
         }
         public async Task<IActionResult> Index()
         {
@@ -296,24 +303,31 @@ namespace SocialWebIntelligence.Web.Controllers
 
         [HttpPost]
         [ValidateAntiForgeryToken]
+
+
         public async Task<IActionResult> Collect(
             int id,
             CancellationToken cancellationToken)
         {
-            // Step 1: Find the registered company.
-            //var source = await _context.MonitoredSources
-            //    .FirstOrDefaultAsync(x => x.Id == id, cancellationToken);
+            // =========================================================
+            // STEP 1: RETRIEVE AND VALIDATE THE MONITORED SOURCE
+            // =========================================================
 
+            // Start with all monitored sources.
             var query = _context.MonitoredSources.AsQueryable();
 
+            // Platform administrators can access all sources.
+            // Other users are restricted to their own client's sources.
             if (!IsPlatformAdmin)
             {
                 if (!CurrentClientId.HasValue)
                     return Forbid();
 
-                query = query.Where(x => x.ClientId == CurrentClientId.Value);
+                query = query.Where(x =>
+                    x.ClientId == CurrentClientId.Value);
             }
 
+            // Retrieve the requested source within the authorized scope.
             var source = await query.FirstOrDefaultAsync(
                 x => x.Id == id,
                 cancellationToken);
@@ -321,103 +335,193 @@ namespace SocialWebIntelligence.Web.Controllers
             if (source == null)
                 return NotFound();
 
-            // Step 2: Only collect active website sources.
+            // Only active sources can be collected.
             if (!source.IsActive)
             {
                 TempData["Error"] = "This source is disabled.";
                 return RedirectToAction(nameof(Index));
             }
 
+            // This action currently supports website sources only.
             if (source.Platform != SourcePlatform.Website)
             {
-                TempData["Error"] = "Only website sources are supported currently.";
+                TempData["Error"] =
+                    "Only website sources are supported currently.";
+
                 return RedirectToAction(nameof(Index));
             }
 
+
+            // =========================================================
+            // STEP 2: INITIALIZE COLLECTION STATUS
+            // =========================================================
+
+            // These flags help distinguish a completed collection from
+            // a collection where individual modules encountered errors.
+            bool collectionCompleted = true;
+
+            // The primary Contact collection result is kept separately
+            // because it determines the main success message.
+            WebsiteCollectionSaveResult contactSaveResult = null;
+
+
             try
             {
-                // Step 3: Download website and extract contact information.
-                var result = await _collectionService.CollectAsync(
-                    source.Url,
-                    cancellationToken);
+                // =====================================================
+                // WORKFLOW 1: CONTACT INFORMATION INTELLIGENCE
+                // =====================================================
 
-
-                // Collect About page information for the same company.
-                var aboutPage = await _context.WebsiteCollections
-                    .Where(x =>
-                        x.MonitoredSourceId == source.Id &&
-                        x.PageType == "About" &&
-                        x.IsSuccessful)
-                    .Select(x => x.PageUrl)
-                    .FirstOrDefaultAsync(cancellationToken);
-                // If no About page was previously saved, discover it from the homepage.
-                if (aboutPage == null)
+                try
                 {
-                    var discoveredPages = await _pageDiscoveryService.DiscoverPagesAsync(
+                    // Collect contact information from the website.
+                    var contactResult = await _collectionService.CollectAsync(
                         source.Url,
                         cancellationToken);
 
-                    aboutPage = discoveredPages
-                        .FirstOrDefault(x => x.PageType == "About")
-                        ?.PageUrl;
+                    if (contactResult == null)
+                    {
+                        // A missing Contact Us page is not a fatal error.
+                        // Other intelligence workflows must still execute.
+                        TempData["ContactStatus"] =
+                            "No Contact Us page discovered. Skipped.";
+                    }
+                    else
+                    {
+                        // Persist contact information and detect changes.
+                        contactSaveResult = await _persistenceService.SaveAsync(
+                            source.Id,
+                            contactResult,
+                            cancellationToken);
+
+                        TempData["ContactStatus"] =
+                            contactSaveResult.Status.ToString();
+                    }
+                }
+                catch (OperationCanceledException)
+                    when (cancellationToken.IsCancellationRequested)
+                {
+                    throw;
+                }
+                catch (Exception ex)
+                {
+                    // Contact collection failure must not stop other modules.
+                    collectionCompleted = false;
+
+                    TempData["ContactStatus"] = "Collection failed.";
+
+                    _logger.LogError(
+                        ex,
+                        "Contact information collection failed for source {SourceId}",
+                        source.Id);
                 }
 
-                if (result == null)
-                {
-                    TempData["Error"] =
-                        "No Contact Us page was discovered on this website.";
 
-                    return RedirectToAction(nameof(Index));
-                }
+                // =====================================================
+                // WORKFLOW 2: DISCOVER WEBSITE PAGES
+                // =====================================================
 
-                // Step 4: Save extracted information into MariaDB.
-                //var savedCollection = await _persistenceService.SaveAsync(
-                //    source.Id,
-                //    result,
-                //    cancellationToken);
-
-                var saveresult = await _persistenceService.SaveAsync(source.Id, result, cancellationToken);
-
-                // Collect and persist About information when an About page is available.
-                if (!string.IsNullOrWhiteSpace(aboutPage))
-                {
-                    var aboutResult = await _aboutPageCollectionService.CollectAsync(
-                        aboutPage,
+                // Discover the website's pages once.
+                // The result will be reused by About, News, Products,
+                // and Services collection workflows.
+                var discoveredPages =
+                    await _pageDiscoveryService.DiscoverPagesAsync(
+                        source.Url,
                         cancellationToken);
 
-                    var aboutSaveResult = await _aboutPagePersistenceService.SaveAsync(
-                        source.Id,
-                        aboutResult,
-                        cancellationToken);
 
-                    // Keep the About collection outcome visible on the Sources page.
-                    TempData["AboutStatus"] = aboutSaveResult.Status.ToString();
-                }
-                else
+                // =====================================================
+                // WORKFLOW 3: ABOUT PAGE INTELLIGENCE
+                // =====================================================
+
+                try
                 {
-                    TempData["AboutStatus"] = "No About page discovered.";
+                    // First, check whether an About page has previously
+                    // been collected successfully.
+                    var aboutPage = await _context.WebsiteCollections
+                        .Where(x =>
+                            x.MonitoredSourceId == source.Id &&
+                            x.PageType == "About" &&
+                            x.IsSuccessful)
+                        .Select(x => x.PageUrl)
+                        .FirstOrDefaultAsync(cancellationToken);
+
+                    // If no previous About page exists, use the current
+                    // website discovery result to locate one.
+                    if (string.IsNullOrWhiteSpace(aboutPage))
+                    {
+                        aboutPage = discoveredPages
+                            .FirstOrDefault(x =>
+                                string.Equals(
+                                    x.PageType,
+                                    "About",
+                                    StringComparison.OrdinalIgnoreCase))
+                            ?.PageUrl;
+                    }
+
+                    if (!string.IsNullOrWhiteSpace(aboutPage))
+                    {
+                        // Extract About page information.
+                        var aboutResult =
+                            await _aboutPageCollectionService.CollectAsync(
+                                aboutPage,
+                                cancellationToken);
+
+                        // Persist the About snapshot and detect changes.
+                        var aboutSaveResult =
+                            await _aboutPagePersistenceService.SaveAsync(
+                                source.Id,
+                                aboutResult,
+                                cancellationToken);
+
+                        TempData["AboutStatus"] =
+                            aboutSaveResult.Status.ToString();
+                    }
+                    else
+                    {
+                        TempData["AboutStatus"] =
+                            "No About page discovered. Skipped.";
+                    }
+                }
+                catch (OperationCanceledException)
+                    when (cancellationToken.IsCancellationRequested)
+                {
+                    throw;
+                }
+                catch (Exception ex)
+                {
+                    collectionCompleted = false;
+
+                    TempData["AboutStatus"] = "Collection failed.";
+
+                    _logger.LogError(
+                        ex,
+                        "About page collection failed for source {SourceId}",
+                        source.Id);
                 }
 
 
-                // ---------------------------------------------------------
-                // Step 5: Discover News listing pages.
-                // ---------------------------------------------------------
+                // =====================================================
+                // WORKFLOW 4: NEWS INTELLIGENCE
+                // =====================================================
 
-                var newsDiscoveryPages = await _pageDiscoveryService.DiscoverPagesAsync(
-                    source.Url,
-                    cancellationToken);
-
-                var newsListingPages = newsDiscoveryPages
-                    .Where(x => x.PageType == "News")
+                // Select all discovered News listing pages.
+                var newsListingPages = discoveredPages
+                    .Where(x =>
+                        string.Equals(
+                            x.PageType,
+                            "News",
+                            StringComparison.OrdinalIgnoreCase))
                     .Select(x => x.PageUrl)
+                    .Where(url => !string.IsNullOrWhiteSpace(url))
                     .Distinct(StringComparer.OrdinalIgnoreCase)
                     .ToList();
 
-                // Track article URLs so the same article discovered from
-                // multiple News listing pages is collected only once.
+                // Prevent the same article from being processed more
+                // than once during this collection run.
                 var discoveredArticleUrls = new HashSet<string>(
                     StringComparer.OrdinalIgnoreCase);
 
+                // Track News collection outcomes.
                 int newArticles = 0;
                 int changedArticles = 0;
                 int unchangedArticles = 0;
@@ -429,41 +533,40 @@ namespace SocialWebIntelligence.Web.Controllers
 
                     try
                     {
-                        // -------------------------------------------------
-                        // Step 6: Find individual article URLs.
-                        // -------------------------------------------------
-
-                        var articleUrls = await _newsArticleDiscoveryService.DiscoverAsync(
-                            listingUrl,
-                            cancellationToken);
+                        // Discover individual article URLs from this
+                        // News listing page.
+                        var articleUrls =
+                            await _newsArticleDiscoveryService.DiscoverAsync(
+                                listingUrl,
+                                cancellationToken);
 
                         foreach (var articleUrl in articleUrls)
                         {
                             cancellationToken.ThrowIfCancellationRequested();
 
-                            // Avoid processing the same article twice in this run.
-                            if (!discoveredArticleUrls.Add(articleUrl))
+                            // Ignore empty URLs and duplicate articles.
+                            if (string.IsNullOrWhiteSpace(articleUrl) ||
+                                !discoveredArticleUrls.Add(articleUrl))
+                            {
                                 continue;
+                            }
 
                             try
                             {
-                                // ---------------------------------------------
-                                // Step 7: Download and extract article details.
-                                // ---------------------------------------------
+                                // Extract information from the article.
+                                var newsResult =
+                                    await _newsPageCollectionService.CollectAsync(
+                                        articleUrl,
+                                        cancellationToken);
 
-                                var newsResult = await _newsPageCollectionService.CollectAsync(
-                                    articleUrl,
-                                    cancellationToken);
+                                // Persist the article snapshot and detect changes.
+                                var newsSaveResult =
+                                    await _newsPagePersistenceService.SaveAsync(
+                                        source.Id,
+                                        newsResult,
+                                        cancellationToken);
 
-                                // ---------------------------------------------
-                                // Step 8: Save the article and detect changes.
-                                // ---------------------------------------------
-
-                                var newsSaveResult = await _newsPagePersistenceService.SaveAsync(
-                                    source.Id,
-                                    newsResult,
-                                    cancellationToken);
-
+                                // Update the appropriate collection counter.
                                 switch (newsSaveResult.Status)
                                 {
                                     case WebsiteCollectionSaveStatus.New:
@@ -502,6 +605,8 @@ namespace SocialWebIntelligence.Web.Controllers
                     }
                     catch (Exception ex)
                     {
+                        // A failed listing page should not prevent other
+                        // News listing pages from being processed.
                         failedArticles++;
 
                         _logger.LogError(
@@ -511,56 +616,206 @@ namespace SocialWebIntelligence.Web.Controllers
                     }
                 }
 
-                // Display News collection results on the Sources page.
+                // Display News collection statistics on the Sources page.
                 TempData["NewsStatus"] =
                     $"News: {newArticles} new, " +
                     $"{changedArticles} changed, " +
                     $"{unchangedArticles} unchanged, " +
                     $"{failedArticles} failed.";
 
-                // Step 5: Update the last collection timestamp.
+                if (failedArticles > 0)
+                    collectionCompleted = false;
+
+
+                // =====================================================
+                // WORKFLOW 5: PRODUCTS AND SERVICES INTELLIGENCE
+                // =====================================================
+
+                // Select Products and Services pages from the existing
+                // discovery result.
+                var generalPages = discoveredPages
+                    .Where(x =>
+                        (string.Equals(
+                            x.PageType,
+                            "Products",
+                            StringComparison.OrdinalIgnoreCase) ||
+                         string.Equals(
+                            x.PageType,
+                            "Services",
+                            StringComparison.OrdinalIgnoreCase)) &&
+                        !string.IsNullOrWhiteSpace(x.PageUrl))
+                    .GroupBy(x => new
+                    {
+                        PageType = x.PageType.Trim().ToLowerInvariant(),
+                        PageUrl = x.PageUrl.Trim().ToLowerInvariant()
+                    })
+                    .Select(g => g.First())
+                    .ToList();
+
+                // Track Products and Services collection outcomes.
+                int newGeneralPages = 0;
+                int changedGeneralPages = 0;
+                int unchangedGeneralPages = 0;
+                int failedGeneralPages = 0;
+
+                foreach (var page in generalPages)
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+
+                    try
+                    {
+                        // Extract Products or Services information.
+                        var generalResult =
+                            await _generalPageCollectionService.CollectAsync(
+                                page.PageUrl,
+                                cancellationToken);
+
+                        // Persist the snapshot and detect content changes.
+                        var saveResult =
+                            await _generalPagePersistenceService.SaveAsync(
+                                source.Id,
+                                generalResult,
+                                page.PageType,
+                                cancellationToken);
+
+                        // Update the appropriate collection counter.
+                        switch (saveResult.Status)
+                        {
+                            case WebsiteCollectionSaveStatus.New:
+                                newGeneralPages++;
+                                break;
+
+                            case WebsiteCollectionSaveStatus.Changed:
+                                changedGeneralPages++;
+                                break;
+
+                            case WebsiteCollectionSaveStatus.Unchanged:
+                                unchangedGeneralPages++;
+                                break;
+                        }
+                    }
+                    catch (OperationCanceledException)
+                        when (cancellationToken.IsCancellationRequested)
+                    {
+                        throw;
+                    }
+                    catch (Exception ex)
+                    {
+                        failedGeneralPages++;
+
+                        _logger.LogError(
+                            ex,
+                            "{PageType} collection failed for {PageUrl}",
+                            page.PageType,
+                            page.PageUrl);
+                    }
+                }
+
+                // Display Products and Services collection statistics.
+                TempData["GeneralPageStatus"] =
+                    $"Products/Services: {newGeneralPages} new, " +
+                    $"{changedGeneralPages} changed, " +
+                    $"{unchangedGeneralPages} unchanged, " +
+                    $"{failedGeneralPages} failed.";
+
+                if (failedGeneralPages > 0)
+                    collectionCompleted = false;
+
+
+                // =====================================================
+                // STEP 6: UPDATE SOURCE COLLECTION TIMESTAMP
+                // =====================================================
+
+                // This timestamp indicates that the collection process
+                // reached the end. It does not guarantee that every page
+                // was collected successfully.
                 source.LastCollectedAt = DateTime.UtcNow;
 
                 await _context.SaveChangesAsync(cancellationToken);
 
-                switch (saveresult.Status)
+
+                // =====================================================
+                // STEP 7: DISPLAY OVERALL COLLECTION RESULT
+                // =====================================================
+
+                if (contactSaveResult != null)
                 {
-                    case WebsiteCollectionSaveStatus.New:
-                        TempData["Success"] =
-                            $"First collection saved. Record ID: {saveresult.Collection.Id}";
-                        break;
+                    switch (contactSaveResult.Status)
+                    {
+                        case WebsiteCollectionSaveStatus.New:
+                            TempData["Success"] =
+                                $"First contact collection saved. " +
+                                $"Record ID: {contactSaveResult.Collection.Id}";
+                            break;
 
-                    case WebsiteCollectionSaveStatus.Changed:
-                        TempData["Success"] =
-                            $"Website information changed. New snapshot ID: {saveresult.Collection.Id}";
-                        break;
+                        case WebsiteCollectionSaveStatus.Changed:
+                            TempData["Success"] =
+                                $"Contact information changed. " +
+                                $"New snapshot ID: {contactSaveResult.Collection.Id}";
+                            break;
 
-                    case WebsiteCollectionSaveStatus.Unchanged:
-                        TempData["Success"] =
-                            "No changes detected. Existing collection was retained.";
-                        break;
+                        case WebsiteCollectionSaveStatus.Unchanged:
+                            TempData["Success"] =
+                                "No contact information changes detected.";
+                            break;
+                    }
+                }
+                else
+                {
+                    TempData["Success"] =
+                        "Website intelligence collection process completed.";
                 }
 
-                
+                if (!collectionCompleted)
+                {
+                    TempData["Warning"] =
+                        "Collection completed with some errors. " +
+                        "Check individual module statuses.";
+                }
+            }
+            catch (OperationCanceledException)
+                when (cancellationToken.IsCancellationRequested)
+            {
+                // Preserve an actual request cancellation.
+                throw;
+            }
+            catch (TaskCanceledException ex)
+            {
+                // A timeout can occur when an external website takes
+                // too long to respond.
+                _logger.LogWarning(
+                    ex,
+                    "Website collection timed out for source {SourceId}",
+                    source.Id);
+
+                TempData["Error"] =
+                    "Website collection timed out. Please try again.";
             }
             catch (HttpRequestException ex)
             {
+                _logger.LogError(
+                    ex,
+                    "HTTP request failed for source {SourceId}",
+                    source.Id);
+
                 TempData["Error"] =
-                    $"Website request failed: {ex.Message}";
-            }
-            catch (TaskCanceledException)
-            {
-                TempData["Error"] =
-                    "Website collection timed out or was cancelled.";
+                    "Website request failed. Please check the website availability.";
             }
             catch (Exception ex)
             {
+                _logger.LogError(
+                    ex,
+                    "Unexpected collection error for source {SourceId}",
+                    source.Id);
+
                 TempData["Error"] =
-                    $"Collection failed: {ex.Message}";
+                    "An unexpected error occurred during website collection.";
             }
 
             return RedirectToAction(nameof(Index));
         }
+
+
 
         // Temporary endpoint for verifying About page persistence in MariaDB.
         // Keep this endpoint local during development; remove it before deployment.
