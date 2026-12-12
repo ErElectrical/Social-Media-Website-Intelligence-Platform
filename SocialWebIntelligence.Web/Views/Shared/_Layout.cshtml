@@ -53,13 +53,21 @@
                     Website Intelligence
                 </a>
 
-                <a class="sidebar-link disabled-link"
+                @* <a class="sidebar-link disabled-link"
                    href="#"
                    aria-disabled="true">
                     <span class="sidebar-icon">◉</span>
                     Social Media Intelligence
                     <span class="coming-soon">Soon</span>
+                </a> *@
+
+                <a class="sidebar-link"
+                   asp-controller="SocialMedia"
+                   asp-action="Index">
+                    <span class="sidebar-icon">◉</span>
+                    Social Media Intelligence
                 </a>
+
             </nav>
 
             <div class="sidebar-section-label">MANAGEMENT</div>
