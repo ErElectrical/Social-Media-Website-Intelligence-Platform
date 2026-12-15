@@ -6,7 +6,7 @@ namespace SocialWebIntelligence.Web.Controllers
     {
         public IActionResult Index()
         {
-            ViewData["Title"] = "Social Media Intelligence";
+            ViewData["ModuleName"] = "Social Media Intelligence";
 
             return View();
         }

@@ -1,14 +1,12 @@
 ﻿
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using SocialWebIntelligence.Infrastructure.Data;
 using SocialWebIntelligence.Web.ViewModels;
-using Microsoft.AspNetCore.Authentication;
 using System.Security.Claims;
-using Microsoft.AspNetCore.Authorization;
 
 namespace SocialWebIntelligence.Web.Controllers;
-
 
 [Authorize]
 public class DashboardController : Controller
@@ -21,28 +19,21 @@ public class DashboardController : Controller
     }
 
     private int? CurrentClientId =>
-    int.TryParse(
-        User.FindFirstValue("ClientId"),
-        out var clientId)
-        ? clientId
-        : null;
+        int.TryParse(User.FindFirstValue("ClientId"), out var clientId)
+            ? clientId
+            : null;
 
-    private bool IsPlatformAdmin =>
-        User.IsInRole("PlatformAdmin");
+    private bool IsPlatformAdmin => User.IsInRole("PlatformAdmin");
 
-    public async Task<IActionResult> Index(CancellationToken cancellationToken)
+    public async Task<IActionResult> Index(
+        CancellationToken cancellationToken)
     {
-        // Capture the current UTC date once so all dashboard calculations
-        // use the same reporting window.
-        var today = DateTime.UtcNow.Date;
-        var activityStartDate = today.AddDays(-6);
 
-        // PlatformAdmin can see all clients.
-        // Other authenticated users must have a valid ClientId claim.
+        ViewData["ModuleName"] = "Platform Overview";
+
+
         if (!IsPlatformAdmin && !CurrentClientId.HasValue)
-        {
             return Forbid();
-        }
 
         var sourcesQuery = _context.MonitoredSources.AsQueryable();
 
@@ -52,155 +43,71 @@ public class DashboardController : Controller
                 x => x.ClientId == CurrentClientId!.Value);
         }
 
-        // Restrict collection snapshots through their parent monitored source.
         var collectionsQuery = _context.WebsiteCollections
             .Where(collection =>
                 sourcesQuery.Any(source =>
                     source.Id == collection.MonitoredSourceId));
 
-        var model = new DashboardViewModel
+        var model = new PlatformDashboardViewModel
         {
-            // Count all registered companies, including inactive sources.
-            //TotalCompanies = await _context.MonitoredSources
-            //    .CountAsync(cancellationToken),
+            WebsiteMonitoredCompanies =
+                await sourcesQuery.CountAsync(cancellationToken),
 
-            TotalCompanies = await sourcesQuery.CountAsync(cancellationToken),
+            WebsiteCollections =
+                await collectionsQuery.CountAsync(cancellationToken),
 
-            // Only active sources are included in this KPI.
-            //ActiveCompanies = await _context.MonitoredSources
-            //    .CountAsync(x => x.IsActive, cancellationToken),
-
-            ActiveCompanies = await sourcesQuery.CountAsync(x => x.IsActive ,cancellationToken),
-
-            // These are saved collection snapshots, not unique discovered URLs.
-            TotalCollections = await collectionsQuery
-                                .CountAsync(cancellationToken),
-
-            // Each record represents a detected field-level change.
-            TotalChanges = await (
+            WebsiteDetectedChanges = await (
                 from change in _context.WebsiteCollectionChanges
                 join collection in collectionsQuery
                     on change.WebsiteCollectionId equals collection.Id
                 select change
-            ).CountAsync(cancellationToken)
+            ).CountAsync(cancellationToken),
 
-
+            // These modules have not implemented data collection yet.
+            ConnectedSocialAccounts = 0,
+            MonitoredSocialProfiles = 0,
+            TrackedProducts = 0,
+            ActiveAutomations = 0
         };
 
-        model.MonitoredSources = await sourcesQuery
-            .OrderByDescending(x => x.LastCollectedAt)
-            .ThenByDescending(x => x.CreatedAt)
-            .Take(8)
-            .Select(x => new MonitoredSourceOverview
+        model.Modules = new List<PlatformModuleOverview>
+        {
+            new()
             {
-                Id = x.Id,
-                CompanyName = x.CompanyName,
-                Url = x.Url,
-                Platform = x.Platform.ToString(),
-                IsActive = x.IsActive,
-                LastCollectedAt = x.LastCollectedAt
-            }).ToListAsync(cancellationToken);
-
-        // Load collection timestamps for the last seven calendar days.
-        // Grouping in memory avoids relying on provider-specific date
-        // translation when using MariaDB through EF Core.
-        var collectionDates = await collectionsQuery
-            .Where(x => x.CollectedAt >= activityStartDate &&
-                        x.CollectedAt < today.AddDays(1))
-            .Select(x => x.CollectedAt)
-            .ToListAsync(cancellationToken);
-
-        // Include days with zero collections so the chart always has
-        // seven consecutive dates.
-        model.CollectionActivity = Enumerable
-            .Range(0, 7)
-            .Select(offset =>
+                Name = "Website Intelligence",
+                Description = "Website discovery, monitoring and change detection.",
+                Status = "Available",
+                Icon = "globe"
+            },
+            new()
             {
-                var date = activityStartDate.AddDays(offset);
-
-                return new DailyCollectionActivity
-                {
-                    Date = date,
-                    CollectionCount = collectionDates.Count(
-                        collectedAt => collectedAt.Date == date)
-                };
-            })
-            .ToList();
-
-        // Join changes to their collection snapshots and monitored sources
-        // to show which company and page experienced each change.
-
-        var recentChangesQuery =
-                from change in _context.WebsiteCollectionChanges
-                join collection in _context.WebsiteCollections
-                    on change.WebsiteCollectionId equals collection.Id
-                join source in _context.MonitoredSources
-                    on collection.MonitoredSourceId equals source.Id
-                where sourcesQuery.Any(
-                    allowedSource => allowedSource.Id == source.Id)
-                orderby change.DetectedAt descending
-                select new RecentWebsiteChange
-                {
-                    CompanyName = source.CompanyName,
-                    PageTitle = collection.PageTitle ?? collection.PageUrl,
-                    Field = change.Field,
-                    ChangeType = change.ChangeType,
-                    DetectedAt = change.DetectedAt
-                };
-        model.RecentChanges = await recentChangesQuery
-                             .Take(10)
-                             .ToListAsync(cancellationToken);
-
-        // Load the latest website collection activity.
-        // The collectionsQuery already enforces tenant isolation.
-        model.RecentCollections = await (
-            from collection in collectionsQuery
-            join source in sourcesQuery
-                on collection.MonitoredSourceId equals source.Id
-            orderby collection.CollectedAt descending
-            select new RecentCollectionActivity
+                Name = "Social Media Intelligence",
+                Description = "Social accounts, monitoring and publishing.",
+                Status = "In Development",
+                Icon = "share-2"
+            },
+            new()
             {
-                CompanyName = source.CompanyName,
-                PageTitle = collection.PageTitle ?? collection.PageUrl,
-                PageUrl = collection.PageUrl,
-                PageType = collection.PageType,
-                CollectedAt = collection.CollectedAt,
-                IsSuccessful = collection.IsSuccessful,
-                HttpStatusCode = collection.HttpStatusCode,
-                ErrorMessage = collection.ErrorMessage
-            })
-            .Take(10)
-            .ToListAsync(cancellationToken);
-
-        // Collection health reporting window.
-        var healthCheckTime = DateTime.UtcNow.AddHours(-24);
-
-        // Active sources that have never been collected.
-        model.NeverCollected = await sourcesQuery
-            .CountAsync(
-                x => x.IsActive && x.LastCollectedAt == null,
-                cancellationToken);
-
-        // Active sources collected within the last 24 hours.
-        model.RecentlyCollected = await sourcesQuery
-            .CountAsync(
-                x => x.IsActive &&
-                     x.LastCollectedAt >= healthCheckTime,
-                cancellationToken);
-
-        // Active sources not collected within the last 24 hours.
-        model.Overdue = await sourcesQuery
-            .CountAsync(
-                x => x.IsActive &&
-                     (x.LastCollectedAt == null ||
-                      x.LastCollectedAt < healthCheckTime),
-                cancellationToken);
-
-        // Sources currently inactive.
-        model.InactiveSources = await sourcesQuery
-            .CountAsync(
-                x => !x.IsActive,
-                cancellationToken);
+                Name = "Competitor Price Intelligence",
+                Description = "Competitor products and price monitoring.",
+                Status = "Planned",
+                Icon = "tags"
+            },
+            new()
+            {
+                Name = "Sports Intelligence",
+                Description = "Sports data collection and performance analysis.",
+                Status = "Planned",
+                Icon = "activity"
+            },
+            new()
+            {
+                Name = "Workflow Automation",
+                Description = "Automated tasks, schedules and workflows.",
+                Status = "Planned",
+                Icon = "workflow"
+            }
+        };
 
         return View(model);
     }

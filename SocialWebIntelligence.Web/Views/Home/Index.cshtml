@@ -1,8 +1,402 @@
 ﻿@{
-    ViewData["Title"] = "Home Page";
+    Layout = "~/Views/Shared/_PublicLayout.cshtml";
+    ViewData["Title"] = "Business Intelligence & Automation";
 }
 
-<div class="text-center">
-    <h1 class="display-4">Welcome</h1>
-    <p>Learn about <a href="https://learn.microsoft.com/aspnet/core">building Web apps with ASP.NET Core</a>.</p>
-</div>
+<style>
+    .hero {
+        background: #101b30;
+        color: white;
+        padding: 100px 0 80px;
+    }
+
+        .hero h1 {
+            font-size: clamp(2.5rem, 5vw, 4.5rem);
+            font-weight: 800;
+            letter-spacing: -2px;
+            line-height: 1.12;
+        }
+
+        .hero p {
+            color: #bdcbe0;
+            font-size: 1.1rem;
+            max-width: 650px;
+            line-height: 1.8;
+        }
+
+    .hero-label {
+        color: #8eb2ff;
+        font-size: .8rem;
+        font-weight: 700;
+        letter-spacing: 2px;
+    }
+
+    .btn-brand {
+        background: #3977f6;
+        color: white;
+        border: none;
+        padding: 13px 24px;
+        font-weight: 600;
+        text-decoration: none;
+        border-radius: 7px;
+    }
+
+        .btn-brand:hover {
+            background: #2863d8;
+            color: white;
+        }
+
+    .btn-outline-light-custom {
+        border: 1px solid #73839d;
+        color: white;
+        padding: 12px 24px;
+        border-radius: 7px;
+        text-decoration: none;
+    }
+
+    .section-padding {
+        padding: 85px 0;
+    }
+
+    .section-label {
+        color: #3977f6;
+        font-size: .8rem;
+        font-weight: 700;
+        letter-spacing: 2px;
+    }
+
+    .module-card {
+        height: 100%;
+        border: 1px solid #e5eaf1;
+        border-radius: 13px;
+        padding: 27px;
+        transition: transform .2s, box-shadow .2s;
+    }
+
+        .module-card:hover {
+            transform: translateY(-5px);
+            box-shadow: 0 12px 30px rgba(20, 40, 75, .08);
+        }
+
+    .module-icon {
+        width: 48px;
+        height: 48px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        background: #edf3ff;
+        color: #3977f6;
+        border-radius: 11px;
+        font-size: 23px;
+        margin-bottom: 20px;
+    }
+
+    .module-status {
+        font-size: .72rem;
+        font-weight: 700;
+        color: #3977f6;
+        text-transform: uppercase;
+        letter-spacing: .7px;
+    }
+
+    .vision-section {
+        background: #f4f7fc;
+    }
+
+    .process-card {
+        background: white;
+        padding: 25px;
+        border-radius: 12px;
+        height: 100%;
+    }
+
+    .process-number {
+        color: #3977f6;
+        font-size: 1.8rem;
+        font-weight: 800;
+    }
+
+    .footer-link {
+        color: #c4d0e2;
+        text-decoration: none;
+    }
+</style>
+
+<!-- Navigation -->
+<nav class="public-nav py-3">
+    <div class="container d-flex justify-content-between align-items-center flex-wrap gap-3">
+
+        <a asp-controller="Home" asp-action="Index" class="public-brand">
+            <span class="brand-mark">SW</span>
+            SocialWebIntelligence
+        </a>
+
+        <div class="d-flex align-items-center gap-4 flex-wrap">
+            <a href="#modules">Modules</a>
+            <a href="#vision">Our Vision</a>
+            <a href="#how-it-works">How It Works</a>
+
+            <a asp-controller="Account"
+               asp-action="Login"
+               class="btn btn-sm btn-primary px-3">
+                Sign In
+            </a>
+        </div>
+
+    </div>
+</nav>
+
+<!-- Hero -->
+<section class="hero">
+    <div class="container">
+        <div class="row align-items-center g-5">
+
+            <div class="col-lg-8">
+                <div class="hero-label mb-4">
+                    BUSINESS INTELLIGENCE & AUTOMATION PLATFORM
+                </div>
+
+                <h1 class="mb-4">
+                    See More.<br />
+                    Understand More.<br />
+                    Automate More.
+                </h1>
+
+                <p class="mb-4">
+                    A unified intelligence ecosystem designed to collect
+                    business data, monitor digital markets, understand
+                    competitors and transform information into actionable
+                    intelligence.
+                </p>
+
+                <div class="d-flex gap-3 flex-wrap">
+                    <a href="#modules" class="btn-brand">
+                        Explore Platform →
+                    </a>
+
+                    <a asp-controller="Account"
+                       asp-action="Login"
+                       class="btn-outline-light-custom">
+                        Access Platform
+                    </a>
+                </div>
+            </div>
+
+            <div class="col-lg-4">
+                <div class="p-4 rounded-4"
+                     style="background:#192b48;border:1px solid #344766;">
+
+                    <div class="text-uppercase small mb-4"
+                         style="color:#91a9ca;letter-spacing:2px;">
+                        The Intelligence Ecosystem
+                    </div>
+
+                    <div class="d-flex align-items-center gap-3 mb-4">
+                        <span class="fs-3">◎</span>
+                        <div>
+                            <strong>Collect</strong>
+                            <div class="small text-secondary">
+                                Gather relevant data
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="d-flex align-items-center gap-3 mb-4">
+                        <span class="fs-3">⌕</span>
+                        <div>
+                            <strong>Understand</strong>
+                            <div class="small text-secondary">
+                                Discover meaningful insights
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="d-flex align-items-center gap-3">
+                        <span class="fs-3">⇄</span>
+                        <div>
+                            <strong>Automate</strong>
+                            <div class="small text-secondary">
+                                Execute intelligent workflows
+                            </div>
+                        </div>
+                    </div>
+
+                </div>
+            </div>
+
+        </div>
+    </div>
+</section>
+
+<!-- Modules -->
+<section class="section-padding" id="modules">
+    <div class="container">
+
+        <div class="text-center mb-5">
+            <div class="section-label mb-2">OUR ECOSYSTEM</div>
+            <h2 class="fw-bold">One Platform. Multiple Intelligence Modules.</h2>
+            <p class="text-muted">
+                Independent capabilities connected through one unified platform.
+            </p>
+        </div>
+
+        <div class="row g-4">
+
+            <div class="col-md-6 col-lg-4">
+                <div class="module-card">
+                    <div class="module-icon">◎</div>
+                    <div class="module-status text-success">Available</div>
+                    <h5 class="fw-bold mt-2">Website Intelligence</h5>
+                    <p class="text-muted">
+                        Discover websites, collect business information,
+                        monitor news, products, services and content changes.
+                    </p>
+                </div>
+            </div>
+
+            <div class="col-md-6 col-lg-4">
+                <div class="module-card">
+                    <div class="module-icon">◉</div>
+                    <div class="module-status">In Development</div>
+                    <h5 class="fw-bold mt-2">Social Media Intelligence</h5>
+                    <p class="text-muted">
+                        Connect authorized social accounts, monitor profiles,
+                        understand activity and automate publishing workflows.
+                    </p>
+                </div>
+            </div>
+
+            <div class="col-md-6 col-lg-4">
+                <div class="module-card">
+                    <div class="module-icon">◇</div>
+                    <div class="module-status text-secondary">Planned</div>
+                    <h5 class="fw-bold mt-2">Competitor Price Intelligence</h5>
+                    <p class="text-muted">
+                        Track competitor products, compare prices,
+                        monitor market changes and build pricing insights.
+                    </p>
+                </div>
+            </div>
+
+            <div class="col-md-6 col-lg-4">
+                <div class="module-card">
+                    <div class="module-icon">↗</div>
+                    <div class="module-status text-secondary">Planned</div>
+                    <h5 class="fw-bold mt-2">Sports Intelligence</h5>
+                    <p class="text-muted">
+                        Collect sports data, analyze performance and
+                        develop specialized sports analysis tools.
+                    </p>
+                </div>
+            </div>
+
+            <div class="col-md-6 col-lg-4">
+                <div class="module-card">
+                    <div class="module-icon">⇄</div>
+                    <div class="module-status text-secondary">Planned</div>
+                    <h5 class="fw-bold mt-2">Workflow Automation</h5>
+                    <p class="text-muted">
+                        Build automated workflows, scheduled operations,
+                        integrations and reusable business processes.
+                    </p>
+                </div>
+            </div>
+
+        </div>
+    </div>
+</section>
+
+<!-- How it works -->
+<section class="section-padding vision-section" id="how-it-works">
+    <div class="container">
+
+        <div class="text-center mb-5">
+            <div class="section-label mb-2">HOW IT WORKS</div>
+            <h2 class="fw-bold">From Data to Action</h2>
+            <p class="text-muted">
+                A common foundation connects every intelligence module.
+            </p>
+        </div>
+
+        <div class="row g-4">
+
+            <div class="col-md-4">
+                <div class="process-card">
+                    <div class="process-number">01</div>
+                    <h5 class="fw-bold mt-3">Collect Data</h5>
+                    <p class="text-muted mb-0">
+                        Gather information from websites, social platforms,
+                        business sources and other permitted data sources.
+                    </p>
+                </div>
+            </div>
+
+            <div class="col-md-4">
+                <div class="process-card">
+                    <div class="process-number">02</div>
+                    <h5 class="fw-bold mt-3">Generate Intelligence</h5>
+                    <p class="text-muted mb-0">
+                        Organize, monitor and analyze collected information
+                        to identify meaningful changes and insights.
+                    </p>
+                </div>
+            </div>
+
+            <div class="col-md-4">
+                <div class="process-card">
+                    <div class="process-number">03</div>
+                    <h5 class="fw-bold mt-3">Automate Operations</h5>
+                    <p class="text-muted mb-0">
+                        Connect insights to scheduled tasks, alerts,
+                        integrations and automated workflows.
+                    </p>
+                </div>
+            </div>
+
+        </div>
+    </div>
+</section>
+
+<!-- Vision -->
+<section class="section-padding" id="vision">
+    <div class="container text-center">
+
+        <div class="section-label mb-3">OUR VISION</div>
+
+        <h2 class="fw-bold mb-4">
+            Building an Extensible Intelligence Ecosystem
+        </h2>
+
+        <p class="text-muted mx-auto" style="max-width:800px;line-height:1.9;">
+            SocialWebIntelligence is being developed as a modular platform
+            where independent intelligence and automation capabilities
+            work together through a shared technological foundation.
+
+            As the platform evolves, new modules can be introduced,
+            integrated and expanded without disrupting existing capabilities.
+        </p>
+
+    </div>
+</section>
+
+<!-- Footer -->
+<footer class="public-footer py-4">
+    <div class="container">
+
+        <div class="d-flex justify-content-between flex-wrap gap-3">
+
+            <div>
+                <strong>SocialWebIntelligence</strong>
+                <div class="small mt-1">
+                    Business Intelligence & Automation Platform
+                </div>
+            </div>
+
+            <div class="small">
+                © @DateTime.UtcNow.Year SocialWebIntelligence. All rights reserved.
+            </div>
+
+        </div>
+
+    </div>
+</footer>

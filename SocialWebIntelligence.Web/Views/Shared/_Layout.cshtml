@@ -47,20 +47,12 @@
 
             <nav class="sidebar-nav">
                 <a class="sidebar-link"
-                   asp-controller="Sources"
+                   asp-controller="WebsiteIntelligence"
                    asp-action="Index">
                     <span class="sidebar-icon">⌕</span>
                     Website Intelligence
                 </a>
-
-                @* <a class="sidebar-link disabled-link"
-                   href="#"
-                   aria-disabled="true">
-                    <span class="sidebar-icon">◉</span>
-                    Social Media Intelligence
-                    <span class="coming-soon">Soon</span>
-                </a> *@
-
+                                
                 <a class="sidebar-link"
                    asp-controller="SocialMedia"
                    asp-action="Index">
@@ -108,7 +100,13 @@
                 </div>
 
                 <div class="topbar-right">
-                    <span class="environment-label">Website Intelligence</span>
+                    @* <span class="environment-label">Website Intelligence</span> *@
+
+                    <span class="environment-label">
+                        @ViewData["ModuleName"]
+                    </span>
+
+
                     <div class="user-avatar">SW</div>
                 </div>
             </header>
