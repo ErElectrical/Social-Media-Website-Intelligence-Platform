@@ -1,9 +1,11 @@
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using SocialWebIntelligence.Infrastructure.Collectors.Websites;
 using SocialWebIntelligence.Infrastructure.Collectors.WebSites;
 using SocialWebIntelligence.Infrastructure.Data;
 using SocialWebIntelligence.Infrastructure.Identity;
+using SocialWebIntelligence.Infrastructure.SocialMedia.Security;
 using SocialWebIntelligence.Web.Identity;
 
 
@@ -137,6 +139,22 @@ builder.Services.AddTransient<IWebsiteContentProvider>(provider =>
 // Registers the contact information normalizer.
 // Transient lifetime is suitable because this class has no internal state.
 builder.Services.AddTransient<ContactInformationNormalizer>();
+
+// Configure ASP.NET Core Data Protection.
+// The application name ensures that the application uses a consistent
+// protection purpose across its instances.
+builder.Services
+    .AddDataProtection()
+    .SetApplicationName("SocialWebIntelligence");
+
+// Register the social media token protection service.
+// Singleton lifetime is suitable because the service is stateless
+// and IDataProtector can be reused safely.
+builder.Services.AddSingleton<
+    ISocialTokenProtectionService,
+    SocialTokenProtectionService>();
+
+
 // Add services to the container.
 builder.Services.AddControllersWithViews();
 

@@ -23,6 +23,9 @@ public class SocialWebIntelligenceDbContext : IdentityDbContext<ApplicationUser>
     public DbSet<WebsiteCollectionChange> WebsiteCollectionChanges =>
     Set<WebsiteCollectionChange>();
 
+    public DbSet<SocialMediaAccount> SocialMediaAccounts =>
+    Set<SocialMediaAccount>();
+
     public DbSet<Client> Clients => Set<Client>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
@@ -150,6 +153,39 @@ public class SocialWebIntelligenceDbContext : IdentityDbContext<ApplicationUser>
                 .WithMany()
                 .HasForeignKey(x => x.ClientId)
                 .OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<SocialMediaAccount>(entity =>
+        {
+            entity.HasKey(x => x.Id);
+
+            entity.Property(x => x.Platform)
+                .HasMaxLength(30)
+                .IsRequired();
+
+            entity.Property(x => x.AccountName)
+                .HasMaxLength(200)
+                .IsRequired();
+
+            entity.Property(x => x.PlatformAccountId)
+                .HasMaxLength(100)
+                .IsRequired();
+
+            entity.Property(x => x.AccessTokenEncrypted)
+                .HasColumnType("longtext")
+                .IsRequired();
+
+            entity.HasOne<Client>()
+                .WithMany()
+                .HasForeignKey(x => x.ClientId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            entity.HasIndex(x => new
+            {
+                x.ClientId,
+                x.Platform,
+                x.PlatformAccountId
+            }).IsUnique();
         });
     }
 }
