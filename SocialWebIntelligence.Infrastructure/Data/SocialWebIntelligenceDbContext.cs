@@ -26,6 +26,12 @@ public class SocialWebIntelligenceDbContext : IdentityDbContext<ApplicationUser>
     public DbSet<SocialMediaAccount> SocialMediaAccounts =>
     Set<SocialMediaAccount>();
 
+    // Competitor Price Intelligence entities
+    public DbSet<Competitor> Competitors => Set<Competitor>();
+
+    public DbSet<CompetitorWebsite> CompetitorWebsites =>
+        Set<CompetitorWebsite>();
+
     public DbSet<Client> Clients => Set<Client>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
@@ -187,5 +193,68 @@ public class SocialWebIntelligenceDbContext : IdentityDbContext<ApplicationUser>
                 x.PlatformAccountId
             }).IsUnique();
         });
+
+
+        // Competitor company configuration
+        modelBuilder.Entity<Competitor>(entity =>
+        {
+            entity.HasKey(x => x.Id);
+
+            entity.Property(x => x.CompanyName)
+                .HasMaxLength(200)
+                .IsRequired();
+
+            entity.Property(x => x.Description)
+                .HasMaxLength(1000);
+
+            entity.Property(x => x.CreatedAt)
+                .IsRequired();
+
+            // A client cannot register the same competitor name twice.
+            entity.HasIndex(x => new
+            {
+                x.ClientId,
+                x.CompanyName
+            }).IsUnique();
+
+            // Every competitor belongs to an existing client.
+            entity.HasOne<Client>()
+                .WithMany()
+                .HasForeignKey(x => x.ClientId)
+                .OnDelete(DeleteBehavior.Restrict);
+        });
+
+        // Competitor website configuration
+        modelBuilder.Entity<CompetitorWebsite>(entity =>
+        {
+            entity.HasKey(x => x.Id);
+
+            entity.Property(x => x.WebsiteName)
+                .HasMaxLength(200)
+                .IsRequired();
+
+            entity.Property(x => x.Url)
+                .HasMaxLength(2048)
+                .IsRequired();
+
+            entity.Property(x => x.CreatedAt)
+                .IsRequired();
+
+            // Prevent duplicate website URLs for the same competitor.
+            entity.HasIndex(x => new
+            {
+                x.CompetitorId,
+                x.Url
+            }).IsUnique();
+
+            // Each website belongs to one competitor.
+            // Restrict prevents accidental deletion of a competitor
+            // while its websites are still registered.
+            entity.HasOne(x => x.Competitor)
+                .WithMany(x => x.Websites)
+                .HasForeignKey(x => x.CompetitorId)
+                .OnDelete(DeleteBehavior.Restrict);
+        });
+
     }
 }

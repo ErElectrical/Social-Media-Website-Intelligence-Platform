@@ -180,6 +180,78 @@ namespace SocialWebIntelligence.Infrastructure.Data.Migrations
                     b.ToTable("Clients");
                 });
 
+            modelBuilder.Entity("SocialWebIntelligence.Core.Entities.Competitor", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("ClientId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("CompanyName")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("varchar(200)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<string>("Description")
+                        .HasMaxLength(1000)
+                        .HasColumnType("varchar(1000)");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("tinyint(1)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ClientId", "CompanyName")
+                        .IsUnique();
+
+                    b.ToTable("Competitors");
+                });
+
+            modelBuilder.Entity("SocialWebIntelligence.Core.Entities.CompetitorWebsite", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("CompetitorId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("tinyint(1)");
+
+                    b.Property<DateTime?>("LastCollectedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<string>("Url")
+                        .IsRequired()
+                        .HasMaxLength(2048)
+                        .HasColumnType("varchar(2048)");
+
+                    b.Property<string>("WebsiteName")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("varchar(200)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CompetitorId", "Url")
+                        .IsUnique();
+
+                    b.ToTable("CompetitorWebsites");
+                });
+
             modelBuilder.Entity("SocialWebIntelligence.Core.Entities.MonitoredSource", b =>
                 {
                     b.Property<int>("Id")
@@ -490,6 +562,26 @@ namespace SocialWebIntelligence.Infrastructure.Data.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("SocialWebIntelligence.Core.Entities.Competitor", b =>
+                {
+                    b.HasOne("SocialWebIntelligence.Core.Entities.Client", null)
+                        .WithMany()
+                        .HasForeignKey("ClientId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("SocialWebIntelligence.Core.Entities.CompetitorWebsite", b =>
+                {
+                    b.HasOne("SocialWebIntelligence.Core.Entities.Competitor", "Competitor")
+                        .WithMany("Websites")
+                        .HasForeignKey("CompetitorId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Competitor");
+                });
+
             modelBuilder.Entity("SocialWebIntelligence.Core.Entities.MonitoredSource", b =>
                 {
                     b.HasOne("SocialWebIntelligence.Core.Entities.Client", null)
@@ -531,6 +623,11 @@ namespace SocialWebIntelligence.Infrastructure.Data.Migrations
                         .WithMany()
                         .HasForeignKey("ClientId")
                         .OnDelete(DeleteBehavior.Restrict);
+                });
+
+            modelBuilder.Entity("SocialWebIntelligence.Core.Entities.Competitor", b =>
+                {
+                    b.Navigation("Websites");
                 });
 #pragma warning restore 612, 618
         }
