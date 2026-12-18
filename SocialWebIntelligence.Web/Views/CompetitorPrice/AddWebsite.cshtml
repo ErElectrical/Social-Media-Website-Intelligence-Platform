@@ -1,0 +1,80 @@
+﻿@model SocialWebIntelligence.Web.ViewModels.CompetitorPrice.CompetitorWebsiteCreateViewModel
+
+@{
+    ViewData["Title"] = "Add Competitor Website";
+}
+
+<div class="container-fluid py-3">
+
+    <div class="mb-4">
+        <h3>Add Competitor Website</h3>
+        <p class="text-muted">
+            Register a website for @ViewBag.CompetitorName.
+        </p>
+    </div>
+
+    <div class="card border-0 shadow-sm">
+        <div class="card-body p-4">
+
+            <form asp-action="AddWebsite" method="post">
+
+                @Html.AntiForgeryToken()
+
+                <input asp-for="CompetitorId" type="hidden" />
+
+                <div asp-validation-summary="ModelOnly"
+                     class="text-danger mb-3">
+                </div>
+
+                <div class="mb-3">
+                    <label asp-for="WebsiteName"
+                           class="form-label"></label>
+
+                    <input asp-for="WebsiteName"
+                           class="form-control"
+                           placeholder="Example: Official Store" />
+
+                    <span asp-validation-for="WebsiteName"
+                          class="text-danger"></span>
+                </div>
+
+                <div class="mb-3">
+                    <label asp-for="Url"
+                           class="form-label"></label>
+
+                    <input asp-for="Url"
+                           class="form-control"
+                           placeholder="https://www.example.com" />
+
+                    <span asp-validation-for="Url"
+                          class="text-danger"></span>
+                </div>
+
+                <div class="form-check mb-4">
+                    <input asp-for="IsActive"
+                           class="form-check-input" />
+
+                    <label asp-for="IsActive"
+                           class="form-check-label"></label>
+                </div>
+
+                <button type="submit"
+                        class="btn btn-primary">
+                    Save Website
+                </button>
+
+                <a asp-action="Websites"
+                   asp-route-competitorId="@Model.CompetitorId"
+                   class="btn btn-outline-secondary">
+                    Cancel
+                </a>
+
+            </form>
+
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+}

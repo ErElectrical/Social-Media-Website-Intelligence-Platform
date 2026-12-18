@@ -1,0 +1,148 @@
+﻿@model IEnumerable<SocialWebIntelligence.Web.ViewModels.CompetitorPrice.CompetitorListItemViewModel>
+
+@{
+    ViewData["Title"] = "Competitor Management";
+}
+
+<div class="container-fluid py-3">
+
+    <div class="d-flex justify-content-between align-items-center mb-4">
+
+        <div>
+            <h3 class="mb-1">Competitor Management</h3>
+            <p class="text-muted mb-0">
+                Manage companies whose product prices you want to monitor.
+            </p>
+        </div>
+
+        @if (User.IsInRole("ClientAdmin"))
+        {
+            <a asp-action="Create"
+               class="btn btn-primary">
+                <i class="bi bi-plus-lg me-1"></i>
+                Add Competitor
+            </a>
+        }
+
+    </div>
+
+    @if (TempData["SuccessMessage"] != null)
+    {
+        <div class="alert alert-success alert-dismissible fade show">
+            @TempData["SuccessMessage"]
+
+            <button type="button"
+                    class="btn-close"
+                    data-bs-dismiss="alert">
+            </button>
+        </div>
+    }
+
+    <div class="card border-0 shadow-sm">
+
+        <div class="card-body">
+
+            @if (!Model.Any())
+            {
+                <div class="text-center py-5">
+
+                    <i class="bi bi-buildings display-4 text-muted"></i>
+
+                    <h5 class="mt-3">No competitors registered</h5>
+
+                    <p class="text-muted">
+                        Add your first competitor to start monitoring
+                        competitor product prices.
+                    </p>
+
+                    @if (User.IsInRole("ClientAdmin"))
+                    {
+                        <a asp-action="Create"
+                           class="btn btn-primary">
+                            Add Your First Competitor
+                        </a>
+                    }
+
+                </div>
+            }
+            else
+            {
+                <div class="table-responsive">
+
+                    <table class="table table-hover align-middle">
+
+                        <thead class="table-light">
+                            <tr>
+                                <th>Company Name</th>
+                                <th>Description</th>
+                                <th>Websites</th>
+                                <th>Status</th>
+                                <th>Registered On</th>
+                                <th>Actions</th>
+                            </tr>
+                        </thead>
+
+                        <tbody>
+
+                            @foreach (var competitor in Model)
+                            {
+                                <tr>
+
+                                    <td class="fw-semibold">
+                                        @competitor.CompanyName
+                                    </td>
+
+                                    <td>
+                                        @(string.IsNullOrWhiteSpace(competitor.Description)
+                                                                        ? "-"
+                                                                        : competitor.Description)
+                                    </td>
+
+                                    <td>
+                                        <span class="badge bg-light text-dark">
+                                            @competitor.WebsiteCount
+                                        </span>
+                                    </td>
+
+                                    <td>
+                                @if (competitor.IsActive)
+                                        {
+                                            <span class="badge bg-success">
+                                                Active
+                                            </span>
+                                        }
+                                        else
+                                        {
+                                            <span class="badge bg-secondary">
+                                                Inactive
+                                            </span>
+                                        }
+                                    </td>
+
+                                    <td>
+                                        @competitor.CreatedAt.ToLocalTime().ToString("dd MMM yyyy")
+                                        
+                                    </td>
+
+                                    <td>
+                                        <a asp-action="Websites"
+                                           asp-route-competitorId="@competitor.Id"
+                                           class="btn btn-sm btn-outline-primary">
+                                            <i class="bi bi-globe me-1"></i>
+                                            Manage Websites
+                                        </a>
+                                    </td>
+
+                                </tr>
+                            }
+
+                        </tbody>
+
+                    </table>
+
+                </div>
+            }
+
+        </div>
+    </div>
+</div>

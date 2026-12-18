@@ -144,11 +144,19 @@
                             Open Module
                         </a>
                     }
+                    else if (module.Name == "Social Media Intelligence")
+                    {
+                        <a asp-controller="CompetitorPrice"
+                           asp-action="Index"
+                           class="btn btn-outline-primary">
+                            Open Module
+                        </a>
+                    }
                     else
                     {
                         <button class="btn btn-sm btn-outline-secondary"
-                                disabled>
-                            Coming Soon
+                        disabled>
+                        Coming Soon
                         </button>
                     }
 

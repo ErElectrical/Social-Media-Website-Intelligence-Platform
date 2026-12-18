@@ -214,6 +214,97 @@ namespace SocialWebIntelligence.Infrastructure.Data.Migrations
                     b.ToTable("Competitors");
                 });
 
+            modelBuilder.Entity("SocialWebIntelligence.Core.Entities.CompetitorPriceObservation", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("Availability")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("varchar(30)");
+
+                    b.Property<DateTime>("CollectedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<int>("CompetitorProductId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Currency")
+                        .IsRequired()
+                        .HasMaxLength(3)
+                        .HasColumnType("varchar(3)");
+
+                    b.Property<string>("ExtractionMethod")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("varchar(50)");
+
+                    b.Property<decimal?>("RegularPrice")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<decimal?>("SellingPrice")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CompetitorProductId", "CollectedAt");
+
+                    b.ToTable("CompetitorPriceObservations");
+                });
+
+            modelBuilder.Entity("SocialWebIntelligence.Core.Entities.CompetitorProduct", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("Brand")
+                        .HasMaxLength(200)
+                        .HasColumnType("varchar(200)");
+
+                    b.Property<int>("CompetitorWebsiteId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<DateTime?>("LastUpdatedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<string>("Model")
+                        .HasMaxLength(200)
+                        .HasColumnType("varchar(200)");
+
+                    b.Property<string>("ProductName")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("varchar(500)");
+
+                    b.Property<string>("ProductUrl")
+                        .IsRequired()
+                        .HasMaxLength(2048)
+                        .HasColumnType("varchar(2048)");
+
+                    b.Property<string>("SKU")
+                        .HasMaxLength(150)
+                        .HasColumnType("varchar(150)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CompetitorWebsiteId", "ProductUrl")
+                        .IsUnique();
+
+                    b.ToTable("CompetitorProducts");
+                });
+
             modelBuilder.Entity("SocialWebIntelligence.Core.Entities.CompetitorWebsite", b =>
                 {
                     b.Property<int>("Id")
@@ -571,6 +662,28 @@ namespace SocialWebIntelligence.Infrastructure.Data.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("SocialWebIntelligence.Core.Entities.CompetitorPriceObservation", b =>
+                {
+                    b.HasOne("SocialWebIntelligence.Core.Entities.CompetitorProduct", "CompetitorProduct")
+                        .WithMany("PriceObservations")
+                        .HasForeignKey("CompetitorProductId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("CompetitorProduct");
+                });
+
+            modelBuilder.Entity("SocialWebIntelligence.Core.Entities.CompetitorProduct", b =>
+                {
+                    b.HasOne("SocialWebIntelligence.Core.Entities.CompetitorWebsite", "CompetitorWebsite")
+                        .WithMany()
+                        .HasForeignKey("CompetitorWebsiteId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("CompetitorWebsite");
+                });
+
             modelBuilder.Entity("SocialWebIntelligence.Core.Entities.CompetitorWebsite", b =>
                 {
                     b.HasOne("SocialWebIntelligence.Core.Entities.Competitor", "Competitor")
@@ -628,6 +741,11 @@ namespace SocialWebIntelligence.Infrastructure.Data.Migrations
             modelBuilder.Entity("SocialWebIntelligence.Core.Entities.Competitor", b =>
                 {
                     b.Navigation("Websites");
+                });
+
+            modelBuilder.Entity("SocialWebIntelligence.Core.Entities.CompetitorProduct", b =>
+                {
+                    b.Navigation("PriceObservations");
                 });
 #pragma warning restore 612, 618
         }

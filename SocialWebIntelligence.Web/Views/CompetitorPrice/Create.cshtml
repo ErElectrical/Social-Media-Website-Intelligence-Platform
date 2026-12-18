@@ -1,0 +1,112 @@
+﻿@model SocialWebIntelligence.Web.ViewModels.CompetitorPrice.CompetitorCreateViewModel
+
+@{
+    ViewData["Title"] = "Add Competitor";
+}
+
+<div class="container-fluid py-3">
+
+    <div class="mb-4">
+        <h3>Add Competitor</h3>
+        <p class="text-muted">
+            Register a company for competitor price monitoring.
+        </p>
+    </div>
+
+    <div class="card border-0 shadow-sm">
+
+        <div class="card-body p-4">
+
+            <form asp-action="Create" method="post">
+
+                @Html.AntiForgeryToken()
+
+                <div asp-validation-summary="ModelOnly"
+                     class="text-danger mb-3">
+                </div>
+
+                @if (User.IsInRole("PlatformAdmin"))
+                {
+                    <div class="mb-3">
+                        <label asp-for="ClientId" class="form-label">
+                            Select Client
+                        </label>
+
+                        <select asp-for="ClientId"
+                                asp-items="ViewBag.Clients"
+                                class="form-select">
+                            <option value="">-- Select Client --</option>
+                        </select>
+
+                        <span asp-validation-for="ClientId"
+                              class="text-danger"></span>
+                    </div>
+                }
+
+
+                <div class="mb-3">
+
+                    <label asp-for="CompanyName"
+                           class="form-label"></label>
+
+                    <input asp-for="CompanyName"
+                           class="form-control"
+                           placeholder="Enter competitor company name" />
+
+                    <span asp-validation-for="CompanyName"
+                          class="text-danger">
+                    </span>
+
+                </div>
+
+                <div class="mb-3">
+
+                    <label asp-for="Description"
+                           class="form-label"></label>
+
+                    <textarea asp-for="Description"
+                              class="form-control"
+                              rows="3"
+                              placeholder="Optional competitor information">
+                    </textarea>
+
+                    <span asp-validation-for="Description"
+                          class="text-danger">
+                    </span>
+
+                </div>
+
+                <div class="form-check mb-4">
+
+                    <input asp-for="IsActive"
+                           class="form-check-input" />
+
+                    <label asp-for="IsActive"
+                           class="form-check-label">
+                    </label>
+
+                </div>
+
+                <div class="d-flex gap-2">
+
+                    <button type="submit"
+                            class="btn btn-primary">
+                        Save Competitor
+                    </button>
+
+                    <a asp-action="Index"
+                       class="btn btn-outline-secondary">
+                        Cancel
+                    </a>
+
+                </div>
+
+            </form>
+
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+}

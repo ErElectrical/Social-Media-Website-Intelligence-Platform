@@ -83,14 +83,14 @@ public class DashboardController : Controller
             {
                 Name = "Social Media Intelligence",
                 Description = "Social accounts, monitoring and publishing.",
-                Status = "In Development",
+                Status = "Planned",
                 Icon = "share-2"
             },
             new()
             {
                 Name = "Competitor Price Intelligence",
                 Description = "Competitor products and price monitoring.",
-                Status = "Planned",
+                Status = "In Development",
                 Icon = "tags"
             },
             new()

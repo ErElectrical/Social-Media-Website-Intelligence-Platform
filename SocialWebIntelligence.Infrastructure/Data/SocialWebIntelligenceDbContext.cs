@@ -32,6 +32,18 @@ public class SocialWebIntelligenceDbContext : IdentityDbContext<ApplicationUser>
     public DbSet<CompetitorWebsite> CompetitorWebsites =>
         Set<CompetitorWebsite>();
 
+    /// <summary>
+    /// Products discovered from competitor websites.
+    /// </summary>
+    public DbSet<CompetitorProduct> CompetitorProducts =>
+        Set<CompetitorProduct>();
+
+    /// <summary>
+    /// Historical price observations for competitor products.
+    /// </summary>
+    public DbSet<CompetitorPriceObservation> CompetitorPriceObservations =>
+        Set<CompetitorPriceObservation>();
+
     public DbSet<Client> Clients => Set<Client>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
@@ -255,6 +267,85 @@ public class SocialWebIntelligenceDbContext : IdentityDbContext<ApplicationUser>
                 .HasForeignKey(x => x.CompetitorId)
                 .OnDelete(DeleteBehavior.Restrict);
         });
+
+
+        // -------------------------------------------------------
+        // Competitor Product Configuration
+        // -------------------------------------------------------
+        modelBuilder.Entity<CompetitorProduct>(entity =>
+        {
+            entity.HasKey(x => x.Id);
+
+            entity.Property(x => x.ProductName)
+                .HasMaxLength(500)
+                .IsRequired();
+
+            entity.Property(x => x.SKU)
+                .HasMaxLength(150);
+
+            entity.Property(x => x.Brand)
+                .HasMaxLength(200);
+
+            entity.Property(x => x.Model)
+                .HasMaxLength(200);
+
+            entity.Property(x => x.ProductUrl)
+                .HasMaxLength(2048)
+                .IsRequired();
+
+            // A product URL must be unique within its competitor website.
+            entity.HasIndex(x => new
+            {
+                x.CompetitorWebsiteId,
+                x.ProductUrl
+            }).IsUnique();
+
+            // Restrict deletion to preserve product and price history.
+            entity.HasOne(x => x.CompetitorWebsite)
+                .WithMany()
+                .HasForeignKey(x => x.CompetitorWebsiteId)
+                .OnDelete(DeleteBehavior.Restrict);
+        });
+
+        // -------------------------------------------------------
+        // Competitor Price Observation Configuration
+        // -------------------------------------------------------
+        modelBuilder.Entity<CompetitorPriceObservation>(entity =>
+        {
+            entity.HasKey(x => x.Id);
+
+            entity.Property(x => x.RegularPrice)
+                .HasPrecision(18, 2);
+
+            entity.Property(x => x.SellingPrice)
+                .HasPrecision(18, 2);
+
+            entity.Property(x => x.Currency)
+                .HasMaxLength(3)
+                .IsRequired();
+
+            entity.Property(x => x.Availability)
+                .HasMaxLength(30)
+                .IsRequired();
+
+            entity.Property(x => x.ExtractionMethod)
+                .HasMaxLength(50)
+                .IsRequired();
+
+            // One product can have many historical price observations.
+            entity.HasOne(x => x.CompetitorProduct)
+                .WithMany(x => x.PriceObservations)
+                .HasForeignKey(x => x.CompetitorProductId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            // Supports efficient retrieval of price history by date.
+            entity.HasIndex(x => new
+            {
+                x.CompetitorProductId,
+                x.CollectedAt
+            });
+        });
+
 
     }
 }
