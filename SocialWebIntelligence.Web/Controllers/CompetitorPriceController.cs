@@ -492,4 +492,197 @@ public class CompetitorPriceController : Controller
             x => x.Id == competitorId);
     }
 
+
+    /// <summary>
+    /// Displays products registered under a competitor website.
+    /// Users can only access websites belonging to their own client.
+    /// </summary>
+    [Authorize(Roles = "PlatformAdmin,ClientAdmin,ClientViewer")]
+    [HttpGet]
+    public async Task<IActionResult> Products(int websiteId)
+    {
+        var website = await GetAccessibleCompetitorWebsiteAsync(websiteId);
+
+        if (website == null)
+            return NotFound();
+
+        // Load products and their price observations.
+        // The latest observation is used only for display;
+        // older observations remain stored in the database.
+        var products = await _context.CompetitorProducts
+            .AsNoTracking()
+            .Where(x => x.CompetitorWebsiteId == websiteId)
+            .Include(x => x.PriceObservations)
+            .OrderBy(x => x.ProductName)
+            .ToListAsync();
+
+        var model = new CompetitorProductListViewModel
+        {
+            WebsiteId = website.Id,
+            WebsiteName = website.WebsiteName,
+            CompetitorName = website.Competitor!.CompanyName,
+            CompetitorId = website.CompetitorId,
+
+            Products = products.Select(product =>
+            {
+                var latestObservation = product.PriceObservations
+                    .OrderByDescending(x => x.CollectedAt)
+                    .FirstOrDefault();
+
+                return new CompetitorProductItemViewModel
+                {
+                    Id = product.Id,
+                    
+                    ProductName = product.ProductName,
+                    SKU = product.SKU,
+                    Brand = product.Brand,
+                    Model = product.Model,
+                    ProductUrl = product.ProductUrl,
+                    LatestSellingPrice = latestObservation?.SellingPrice,
+                    Currency = latestObservation?.Currency,
+                    Availability = latestObservation?.Availability,
+                    LastCollectedAt = latestObservation?.CollectedAt
+                };
+            }).ToList()
+        };
+
+        ViewData["ModuleName"] = "Competitor Price Intelligence";
+
+        return View(model);
+    }
+
+    /// <summary>
+    /// Displays the form for manually registering a product.
+    /// Only administrators can add products.
+    /// </summary>
+    [Authorize(Roles = "PlatformAdmin,ClientAdmin")]
+    [HttpGet]
+    public async Task<IActionResult> AddProduct(int websiteId)
+    {
+        var website = await GetAccessibleCompetitorWebsiteAsync(websiteId);
+
+        if (website == null)
+            return NotFound();
+
+        ViewData["ModuleName"] = "Competitor Price Intelligence";
+        ViewBag.WebsiteName = website.WebsiteName;
+
+        return View(new CompetitorProductCreateViewModel
+        {
+            WebsiteId = website.Id
+        });
+    }
+
+    /// <summary>
+    /// Saves a manually registered product under its competitor website.
+    /// Ownership is verified through the parent competitor.
+    /// </summary>
+    [Authorize(Roles = "PlatformAdmin,ClientAdmin")]
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> AddProduct(
+        CompetitorProductCreateViewModel model)
+    {
+        ViewData["ModuleName"] = "Competitor Price Intelligence";
+
+        var website = await GetAccessibleCompetitorWebsiteAsync(
+            model.WebsiteId);
+
+        if (website == null)
+            return NotFound();
+
+        ViewBag.WebsiteName = website.WebsiteName;
+
+        string normalizedUrl = model.ProductUrl.Trim();
+
+        // Product URLs must be absolute HTTP or HTTPS URLs.
+        bool validUrl = Uri.TryCreate(
+            normalizedUrl,
+            UriKind.Absolute,
+            out var parsedUri)
+            && (parsedUri.Scheme == Uri.UriSchemeHttp
+                || parsedUri.Scheme == Uri.UriSchemeHttps);
+
+        if (!validUrl)
+        {
+            ModelState.AddModelError(
+                nameof(model.ProductUrl),
+                "Enter a valid HTTP or HTTPS product URL.");
+        }
+
+        if (!ModelState.IsValid)
+            return View(model);
+
+        // Avoid registering the same product URL twice
+        // under the same competitor website.
+        bool alreadyExists = await _context.CompetitorProducts
+            .AnyAsync(x =>
+                x.CompetitorWebsiteId == website.Id &&
+                x.ProductUrl == normalizedUrl);
+
+        if (alreadyExists)
+        {
+            ModelState.AddModelError(
+                nameof(model.ProductUrl),
+                "This product URL is already registered.");
+
+            return View(model);
+        }
+
+        var product = new CompetitorProduct
+        {
+            CompetitorWebsiteId = website.Id,
+            ProductName = model.ProductName.Trim(),
+            SKU = model.SKU?.Trim(),
+            Brand = model.Brand?.Trim(),
+            Model = model.Model?.Trim(),
+            ProductUrl = normalizedUrl,
+            CreatedAt = DateTime.UtcNow
+        };
+
+        _context.CompetitorProducts.Add(product);
+
+        await _context.SaveChangesAsync();
+
+        TempData["SuccessMessage"] =
+            "Product registered successfully.";
+
+        return RedirectToAction(
+            nameof(Products),
+            new { websiteId = website.Id });
+    }
+
+    /// <summary>
+    /// Retrieves a competitor website only when the current user
+    /// can access its parent competitor.
+    /// PlatformAdmin can access all tenants.
+    /// Other users are restricted to their own ClientId.
+    /// </summary>
+    private async Task<CompetitorWebsite?>
+        GetAccessibleCompetitorWebsiteAsync(int websiteId)
+    {
+        var user = await _userManager.GetUserAsync(User);
+
+        if (user == null)
+            return null;
+
+        var query = _context.CompetitorWebsites
+            .Include(x => x.Competitor)
+            .AsQueryable();
+
+        if (!User.IsInRole("PlatformAdmin"))
+        {
+            if (user.ClientId == null)
+                return null;
+
+            int clientId = user.ClientId.Value;
+
+            query = query.Where(x =>
+                x.Competitor != null &&
+                x.Competitor.ClientId == clientId);
+        }
+
+        return await query.FirstOrDefaultAsync(x => x.Id == websiteId);
+    }
+
 }

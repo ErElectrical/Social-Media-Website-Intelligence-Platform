@@ -1,0 +1,104 @@
+﻿@model SocialWebIntelligence.Web.ViewModels.CompetitorPrice.CompetitorProductListViewModel
+
+@{
+    ViewData["Title"] = "Competitor Products";
+}
+
+<div class="d-flex justify-content-between align-items-center flex-wrap gap-3 mb-4">
+    <div>
+        <h2>Products</h2>
+        <p class="text-muted mb-0">
+            @Model.CompetitorName / @Model.WebsiteName
+        </p>
+    </div>
+
+    <div class="d-flex gap-2">
+        <a asp-action="Websites"
+           asp-route-competitorId="@Model.CompetitorId"
+           class="btn btn-outline-secondary">
+            Back
+        </a>
+
+        @if (User.IsInRole("PlatformAdmin") || User.IsInRole("ClientAdmin"))
+        {
+            <a asp-action="AddProduct"
+               asp-route-websiteId="@Model.WebsiteId"
+               class="btn btn-primary">
+                Add Product
+            </a>
+        }
+    </div>
+</div>
+
+@if (TempData["SuccessMessage"] != null)
+{
+    <div class="alert alert-success">
+        @TempData["SuccessMessage"]
+    </div>
+}
+
+<div class="card shadow-sm">
+    <div class="card-body">
+        @if (Model.Products.Any())
+        {
+            <div class="table-responsive">
+                <table class="table table-hover align-middle">
+                    <thead>
+                        <tr>
+                            <th>Product</th>
+                            <th>Brand</th>
+                            <th>SKU</th>
+                            <th>Model</th>
+                            <th>Latest Price</th>
+                            <th>Availability</th>
+                            <th>Last Collected</th>
+                            <th>Product Page</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var product in Model.Products)
+                        {
+                            <tr>
+                                <td class="fw-semibold">@product.ProductName</td>
+                                <td>@product.Brand</td>
+                                <td>@product.SKU</td>
+                                <td>@product.Model</td>
+                                <td>
+                                    @if (product.LatestSellingPrice.HasValue)
+                                    {
+                                        @($"{product.Currency} {product.LatestSellingPrice:N2}")
+                                    }
+                                    else
+                                    {
+                                        <span class="text-muted">Not collected</span>
+                                    }
+                            </td>
+                            <td>@(product.Availability ?? "Unknown")</td>
+                            <td>
+                                @(product.LastCollectedAt?.ToLocalTime()
+                                                            .ToString("dd MMM yyyy HH:mm") ?? "—")
+                        </td>
+                        <td>
+                            <a href="@product.ProductUrl"
+                               target="_blank"
+                               rel="noopener noreferrer">
+                                Visit
+                            </a>
+                        </td>
+                    </tr>
+                                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+        else
+        {
+            <div class="text-center py-5">
+                <h5>No products registered yet</h5>
+                <p class="text-muted">
+                    Add a product URL to begin monitoring its price.
+                </p>
+            </div>
+        }
+    </div>
+</div>

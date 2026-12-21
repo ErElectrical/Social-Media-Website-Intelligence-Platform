@@ -1,0 +1,89 @@
+﻿@model SocialWebIntelligence.Web.ViewModels.CompetitorPrice.CompetitorProductCreateViewModel
+
+@{
+    ViewData["Title"] = "Add Product";
+}
+
+<div class="mb-4">
+    <h2>Add Product</h2>
+    <p class="text-muted mb-0">
+        Register a product under @ViewBag.WebsiteName.
+    </p>
+</div>
+
+<div class="card shadow-sm">
+    <div class="card-body">
+
+        <form asp-controller="CompetitorPrice"
+              asp-action="AddProduct"
+              asp-route-websiteId="@Model.WebsiteId"
+              method="post">
+
+            @Html.AntiForgeryToken()
+
+            <!-- Preserve the parent website ID when submitting the form. -->
+            <input type="hidden" asp-for="WebsiteId" />
+
+            <div asp-validation-summary="All"
+                 class="text-danger mb-3">
+            </div>
+
+            <div class="mb-3">
+                <label asp-for="ProductName" class="form-label"></label>
+                <input asp-for="ProductName" class="form-control" />
+                <span asp-validation-for="ProductName"
+                      class="text-danger"></span>
+            </div>
+
+            <div class="mb-3">
+                <label asp-for="ProductUrl" class="form-label"></label>
+                <input asp-for="ProductUrl"
+                       class="form-control"
+                       placeholder="https://example.com/product" />
+                <span asp-validation-for="ProductUrl"
+                      class="text-danger"></span>
+            </div>
+
+            <div class="row">
+                <div class="col-md-4 mb-3">
+                    <label asp-for="Brand" class="form-label"></label>
+                    <input asp-for="Brand" class="form-control" />
+                    <span asp-validation-for="Brand"
+                          class="text-danger"></span>
+                </div>
+
+                <div class="col-md-4 mb-3">
+                    <label asp-for="SKU" class="form-label"></label>
+                    <input asp-for="SKU" class="form-control" />
+                    <span asp-validation-for="SKU"
+                          class="text-danger"></span>
+                </div>
+
+                <div class="col-md-4 mb-3">
+                    <label asp-for="Model" class="form-label"></label>
+                    <input asp-for="Model" class="form-control" />
+                    <span asp-validation-for="Model"
+                          class="text-danger"></span>
+                </div>
+            </div>
+
+            <div class="d-flex gap-2">
+                <button type="submit" class="btn btn-primary">
+                    Save Product
+                </button>
+
+                <a asp-controller="CompetitorPrice"
+                   asp-action="Products"
+                   asp-route-websiteId="@Model.WebsiteId"
+                   class="btn btn-outline-secondary">
+                    Cancel
+                </a>
+            </div>
+
+        </form>
+    </div>
+</div>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+}
