@@ -136,27 +136,7 @@ public sealed class HtmlProductExtractor
                 result.FailureReason = null;
             }
 
-            // Use the document title when product-name metadata is missing.
-            if (string.IsNullOrWhiteSpace(result.ProductName))
-            {
-                result.ProductName = document.DocumentNode
-                    .SelectSingleNode("//title")
-                    ?.InnerText.Trim();
-            }
-
-            // A valid extraction requires a product name and a positive price.
-            // Missing prices must never become zero-price observations.
-            result.IsSuccessful =
-                !string.IsNullOrWhiteSpace(result.ProductName) &&
-                result.SellingPrice.HasValue &&
-                result.SellingPrice.Value > 0;
-
-            if (!result.IsSuccessful)
-            {
-                result.FailureReason =
-                    "Product name or valid selling price was not found in HTML.";
-            }
-
+            
             _logger.LogInformation(
                 "HTML extraction completed for {Url}. Success: {Success}",
                 productUrl,
