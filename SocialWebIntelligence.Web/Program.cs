@@ -7,6 +7,7 @@ using SocialWebIntelligence.Infrastructure.Data;
 using SocialWebIntelligence.Infrastructure.Identity;
 using SocialWebIntelligence.Infrastructure.SocialMedia.Security;
 using SocialWebIntelligence.Web.Identity;
+using SocialWebIntelligence.Infrastructure.Collectors.CompetitorPrice;
 
 
 var builder = WebApplication.CreateBuilder(args);
@@ -127,6 +128,11 @@ builder.Services.AddHttpClient<HttpClientWebsiteContentProvider>(client =>
     client.DefaultRequestHeaders.UserAgent.ParseAdd(
         "SocialWebIntelligence/1.0");
 });
+
+// Registers the static HTML product extractor.
+// Transient lifetime is appropriate because the extractor
+// has no state that needs to be maintained between requests.
+builder.Services.AddTransient<HtmlProductExtractor>();
 
 //builder.Services.AddHttpClient<PlaywrightWebsiteContentProvider>();
 builder.Services.AddTransient<PlaywrightWebsiteContentProvider>();

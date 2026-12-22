@@ -15,7 +15,7 @@
             </p>
         </div>
 
-        @if (User.IsInRole("ClientAdmin"))
+        @if (User.IsInRole("PlatformAdmin") || User.IsInRole("ClientAdmin"))
         {
             <a asp-action="Create"
                class="btn btn-primary">

@@ -577,66 +577,67 @@ public class CompetitorPriceController : Controller
     /// Saves a manually registered product under its competitor website.
     /// Ownership is verified through the parent competitor.
     /// </summary>
+
+    /// <summary>
+    /// Registers a competitor product using submitted HTML form values.
+    /// </summary>
     [Authorize(Roles = "PlatformAdmin,ClientAdmin")]
     [HttpPost]
     [ValidateAntiForgeryToken]
-    public async Task<IActionResult> AddProduct(
-        CompetitorProductCreateViewModel model)
+    public async Task<IActionResult> AddProduct()
     {
         ViewData["ModuleName"] = "Competitor Price Intelligence";
 
-        var website = await GetAccessibleCompetitorWebsiteAsync(
-            model.WebsiteId);
+        // Read the submitted form fields directly.
+        var form = await Request.ReadFormAsync();
+
+        // Extract and validate the website ID.
+        if (!int.TryParse(form["WebsiteId"], out int websiteId))
+            return BadRequest("Invalid website ID.");
+
+        // Extract product information.
+        string productName = form["ProductName"].ToString().Trim();
+        string productUrl = form["ProductUrl"].ToString().Trim();
+
+        string? brand = form["Brand"].ToString().Trim();
+        string? sku = form["SKU"].ToString().Trim();
+        string? model = form["Model"].ToString().Trim();
+
+        // Verify that the website belongs to the current user's tenant.
+        var website = await GetAccessibleCompetitorWebsiteAsync(websiteId);
 
         if (website == null)
-            return NotFound();
+            return NotFound("Competitor website not found.");
 
-        ViewBag.WebsiteName = website.WebsiteName;
+        // Validate required fields.
+        if (string.IsNullOrWhiteSpace(productName))
+            return BadRequest("Product name is required.");
 
-        string normalizedUrl = model.ProductUrl.Trim();
-
-        // Product URLs must be absolute HTTP or HTTPS URLs.
-        bool validUrl = Uri.TryCreate(
-            normalizedUrl,
-            UriKind.Absolute,
-            out var parsedUri)
-            && (parsedUri.Scheme == Uri.UriSchemeHttp
-                || parsedUri.Scheme == Uri.UriSchemeHttps);
-
-        if (!validUrl)
+        if (!Uri.TryCreate(productUrl, UriKind.Absolute, out var parsedUri) ||
+            (parsedUri.Scheme != Uri.UriSchemeHttp &&
+             parsedUri.Scheme != Uri.UriSchemeHttps))
         {
-            ModelState.AddModelError(
-                nameof(model.ProductUrl),
-                "Enter a valid HTTP or HTTPS product URL.");
+            return BadRequest("Enter a valid HTTP or HTTPS product URL.");
         }
 
-        if (!ModelState.IsValid)
-            return View(model);
-
-        // Avoid registering the same product URL twice
-        // under the same competitor website.
+        // Avoid duplicate products under the same competitor website.
         bool alreadyExists = await _context.CompetitorProducts
             .AnyAsync(x =>
                 x.CompetitorWebsiteId == website.Id &&
-                x.ProductUrl == normalizedUrl);
+                x.ProductUrl == productUrl);
 
         if (alreadyExists)
-        {
-            ModelState.AddModelError(
-                nameof(model.ProductUrl),
-                "This product URL is already registered.");
+            return BadRequest("This product URL is already registered.");
 
-            return View(model);
-        }
-
+        // Create the product record.
         var product = new CompetitorProduct
         {
             CompetitorWebsiteId = website.Id,
-            ProductName = model.ProductName.Trim(),
-            SKU = model.SKU?.Trim(),
-            Brand = model.Brand?.Trim(),
-            Model = model.Model?.Trim(),
-            ProductUrl = normalizedUrl,
+            ProductName = productName,
+            ProductUrl = productUrl,
+            Brand = string.IsNullOrWhiteSpace(brand) ? null : brand,
+            SKU = string.IsNullOrWhiteSpace(sku) ? null : sku,
+            Model = string.IsNullOrWhiteSpace(model) ? null : model,
             CreatedAt = DateTime.UtcNow
         };
 
@@ -644,13 +645,13 @@ public class CompetitorPriceController : Controller
 
         await _context.SaveChangesAsync();
 
-        TempData["SuccessMessage"] =
-            "Product registered successfully.";
+        TempData["SuccessMessage"] = "Product registered successfully.";
 
         return RedirectToAction(
             nameof(Products),
             new { websiteId = website.Id });
     }
+
 
     /// <summary>
     /// Retrieves a competitor website only when the current user
