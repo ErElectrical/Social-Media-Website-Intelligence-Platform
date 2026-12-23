@@ -2,12 +2,13 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.Rendering;
 using Microsoft.EntityFrameworkCore;
 using SocialWebIntelligence.Core.Entities;
+using SocialWebIntelligence.Infrastructure.Collectors.CompetitorPrice;
 using SocialWebIntelligence.Infrastructure.Data;
 using SocialWebIntelligence.Infrastructure.Identity;
 using SocialWebIntelligence.Web.ViewModels.CompetitorPrice;
-using Microsoft.AspNetCore.Mvc.Rendering;
 
 namespace SocialWebIntelligence.Web.Controllers;
 
@@ -20,13 +21,22 @@ public class CompetitorPriceController : Controller
 {
     private readonly SocialWebIntelligenceDbContext _context;
     private readonly UserManager<ApplicationUser> _userManager;
+    // Extracts product information from the supplied product page.
+    private readonly HtmlProductExtractor _productExtractor;
+
+    // Saves product details and appends price observations.
+    private readonly CompetitorPricePersistenceService _pricePersistenceService;
 
     public CompetitorPriceController(
-        SocialWebIntelligenceDbContext context,
-        UserManager<ApplicationUser> userManager)
+    SocialWebIntelligenceDbContext context,
+    UserManager<ApplicationUser> userManager,
+    HtmlProductExtractor productExtractor,
+    CompetitorPricePersistenceService pricePersistenceService)
     {
         _context = context;
         _userManager = userManager;
+        _productExtractor = productExtractor;
+        _pricePersistenceService = pricePersistenceService;
     }
 
 
@@ -684,6 +694,230 @@ public class CompetitorPriceController : Controller
         }
 
         return await query.FirstOrDefaultAsync(x => x.Id == websiteId);
+    }
+
+    /// <summary>
+    /// Displays the product extraction form.
+    /// The website dropdown contains only websites accessible to the current user.
+    /// </summary>
+    [Authorize(Roles = "PlatformAdmin,ClientAdmin")]
+    [HttpGet]
+    public async Task<IActionResult> ExtractProduct(int? websiteId)
+    {
+        var model = new CompetitorProductExtractionViewModel
+        {
+            CompetitorWebsiteId = websiteId ?? 0
+        };
+
+        await LoadAccessibleExtractionWebsitesAsync(model);
+
+        ViewData["ModuleName"] = "Competitor Price Intelligence";
+
+        return View(model);
+    }
+
+    /// <summary>
+    /// Extracts product information and saves a new price observation
+    /// when the extraction contains all mandatory information.
+    /// </summary>
+    [Authorize(Roles = "PlatformAdmin,ClientAdmin")]
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> ExtractProduct(
+        CompetitorProductExtractionViewModel model,
+        CancellationToken cancellationToken)
+    {
+        ViewData["ModuleName"] = "Competitor Price Intelligence";
+
+        if (!ModelState.IsValid)
+        {
+            await LoadAccessibleExtractionWebsitesAsync(model);
+            return View(model);
+        }
+
+        // Resolve the selected website through the existing tenant-access check.
+        // Never trust a website ID merely because it came from the submitted form.
+        var website = await GetAccessibleCompetitorWebsiteAsync(
+            model.CompetitorWebsiteId);
+
+        if (website == null)
+            return NotFound();
+
+        if (!website.IsActive)
+        {
+            ModelState.AddModelError(
+                nameof(model.CompetitorWebsiteId),
+                "This competitor website is currently inactive.");
+
+            await LoadAccessibleExtractionWebsitesAsync(model);
+            return View(model);
+        }
+
+        string productUrl = model.ProductUrl.Trim();
+
+        // Only allow product pages belonging to the selected registered website.
+        // This prevents the extraction endpoint from being used to fetch unrelated hosts.
+        if (!IsProductUrlUnderWebsite(productUrl, website.Url))
+        {
+            ModelState.AddModelError(
+                nameof(model.ProductUrl),
+                "The product URL must belong to the selected competitor website.");
+
+            await LoadAccessibleExtractionWebsitesAsync(model);
+            return View(model);
+        }
+
+        // Extract the product information from the submitted product page.
+        var extraction = await _productExtractor.ExtractAsync(
+            productUrl,
+            cancellationToken);
+
+        model.ExtractionCompleted = true;
+        model.ProductName = extraction.ProductName;
+        model.SKU = extraction.SKU;
+        model.Brand = extraction.Brand;
+        model.Model = extraction.Model;
+        model.RegularPrice = extraction.RegularPrice;
+        model.SellingPrice = extraction.SellingPrice;
+        model.Currency = extraction.Currency;
+        model.Availability = extraction.Availability;
+        model.ExtractionMethod = extraction.ExtractionMethod;
+
+        // The persistence service requires a currency code.
+        // Do not save a price observation if the extractor could not identify it.
+        if (!extraction.IsSuccessful ||
+            string.IsNullOrWhiteSpace(extraction.Currency))
+        {
+            model.FailureReason = !string.IsNullOrWhiteSpace(extraction.FailureReason)
+                ? extraction.FailureReason
+                : "The product price was found, but its currency could not be identified.";
+
+            await LoadAccessibleExtractionWebsitesAsync(model);
+            return View(model);
+        }
+
+        var user = await _userManager.GetUserAsync(User);
+
+        if (user == null)
+            return Challenge();
+
+        // PlatformAdmin can work across tenants. For persistence, use the actual
+        // owner ClientId of the already-authorized website.
+        // ClientAdmin must use their own authenticated ClientId.
+        int ownerClientId;
+
+        if (User.IsInRole("PlatformAdmin"))
+        {
+            ownerClientId = website.Competitor!.ClientId;
+        }
+        else
+        {
+            if (user.ClientId == null)
+                return Forbid();
+
+            ownerClientId = user.ClientId.Value;
+        }
+
+        // Create or update the product and append a new historical price observation.
+        int savedProductId = await _pricePersistenceService.SaveSuccessfulExtractionAsync(
+            ownerClientId,
+            website.Id,
+            productUrl,
+            extraction,
+            cancellationToken);
+
+        TempData["SuccessMessage"] =
+            $"Product extracted successfully. Product ID: {savedProductId}. A new price observation has been saved.";
+
+        return RedirectToAction(
+            nameof(Products),
+            new { websiteId = website.Id });
+    }
+
+    /// <summary>
+    /// Loads active competitor websites available to the current user.
+    /// PlatformAdmin sees all tenants; other users see only their own tenant.
+    /// </summary>
+    private async Task LoadAccessibleExtractionWebsitesAsync(
+        CompetitorProductExtractionViewModel model)
+    {
+        var user = await _userManager.GetUserAsync(User);
+
+        if (user == null)
+            return;
+
+        var query = _context.CompetitorWebsites
+            .AsNoTracking()
+            .Include(x => x.Competitor)
+            .Where(x => x.IsActive && x.Competitor != null);
+
+        if (!User.IsInRole("PlatformAdmin"))
+        {
+            if (user.ClientId == null)
+                return;
+
+            int clientId = user.ClientId.Value;
+
+            query = query.Where(x => x.Competitor!.ClientId == clientId);
+        }
+
+        var websites = await query
+            .OrderBy(x => x.Competitor!.CompanyName)
+            .ThenBy(x => x.WebsiteName)
+            .ToListAsync();
+
+        model.CompetitorWebsites = websites
+            .Select(x => new SelectListItem
+            {
+                Value = x.Id.ToString(),
+                Text = $"{x.Competitor!.CompanyName} - {x.WebsiteName}",
+                Selected = x.Id == model.CompetitorWebsiteId
+            })
+            .ToList();
+    }
+
+    /// <summary>
+    /// Checks that a product URL belongs to the selected registered website.
+    /// Allows the registered hostname, its subdomains, and the www variation.
+    /// 
+    /// A security detail: The URL check is intentional. 
+    /// Without it, a user could select a registered competitor and submit an unrelated internal or external URL for the server to fetch.
+    /// Restricting the host to the selected website reduces that server-side request risk.
+    /// </summary>
+    private static bool IsProductUrlUnderWebsite(
+        string productUrl,
+        string registeredWebsiteUrl)
+    {
+        if (!Uri.TryCreate(productUrl, UriKind.Absolute, out var productUri) ||
+            !Uri.TryCreate(registeredWebsiteUrl, UriKind.Absolute, out var websiteUri))
+        {
+            return false;
+        }
+
+        if ((productUri.Scheme != Uri.UriSchemeHttp &&
+             productUri.Scheme != Uri.UriSchemeHttps) ||
+            (websiteUri.Scheme != Uri.UriSchemeHttp &&
+             websiteUri.Scheme != Uri.UriSchemeHttps))
+        {
+            return false;
+        }
+
+        // Treat www.example.com and example.com as the same base hostname.
+        string productHost = productUri.Host.TrimEnd('.');
+        string websiteHost = websiteUri.Host.TrimEnd('.');
+
+        if (productHost.StartsWith("www.", StringComparison.OrdinalIgnoreCase))
+            productHost = productHost[4..];
+
+        if (websiteHost.StartsWith("www.", StringComparison.OrdinalIgnoreCase))
+            websiteHost = websiteHost[4..];
+
+        return productHost.Equals(
+                   websiteHost,
+                   StringComparison.OrdinalIgnoreCase)
+               || productHost.EndsWith(
+                   "." + websiteHost,
+                   StringComparison.OrdinalIgnoreCase);
     }
 
 }

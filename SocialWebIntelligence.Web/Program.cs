@@ -134,6 +134,8 @@ builder.Services.AddHttpClient<HttpClientWebsiteContentProvider>(client =>
 // has no state that needs to be maintained between requests.
 builder.Services.AddTransient<HtmlProductExtractor>();
 
+builder.Services.AddScoped<CompetitorPricePersistenceService>();
+
 //builder.Services.AddHttpClient<PlaywrightWebsiteContentProvider>();
 builder.Services.AddTransient<PlaywrightWebsiteContentProvider>();
 

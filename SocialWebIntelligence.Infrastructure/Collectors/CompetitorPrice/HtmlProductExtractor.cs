@@ -105,6 +105,31 @@ public sealed class HtmlProductExtractor
             result.SellingPrice ??= GetPrice(
                 document, "product:price:amount", "og:price:amount", "price");
 
+            // Third attempt: read the visible product price from the HTML.
+            // Some websites provide a malformed JSON-LD block and do not
+            // expose the selling price through metadata tags.
+            if (!result.SellingPrice.HasValue)
+            {
+                var visiblePriceText = GetVisiblePriceText(document);
+
+                var visiblePrice = ParsePriceText(visiblePriceText);
+
+                if (visiblePrice.HasValue)
+                {
+                    result.SellingPrice = visiblePrice;
+
+                    // The visible price was obtained directly from HTML.
+                    result.ExtractionMethod = "HTML";
+                }
+
+                // The rupee symbol identifies the displayed currency as INR.
+                if (result.Currency == null &&
+                    visiblePriceText?.Contains('₹') == true)
+                {
+                    result.Currency = "INR";
+                }
+            }
+
             result.Currency ??= GetMetadataValue(
                 document, "product:price:currency", "og:price:currency");
 
@@ -356,6 +381,50 @@ public sealed class HtmlProductExtractor
             value.ValueKind == JsonValueKind.Object)
         {
             return GetJsonString(value, nestedProperty);
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// Reads the visible selling price from the known Croma product-price
+    /// element. This is a fallback for pages where structured metadata
+    /// does not contain a usable selling price.
+    /// </summary>
+    private static string? GetVisiblePriceText(HtmlDocument document)
+    {
+        var priceNode = document.DocumentNode.SelectSingleNode(
+            "//span[@id='pdp-product-price' and @data-testid='new-price']");
+
+        if (priceNode == null)
+            return null;
+
+        return HtmlEntity.DeEntitize(priceNode.InnerText).Trim();
+    }
+
+    /// <summary>
+    /// Converts a displayed price such as ₹30,999 into a decimal value.
+    /// Currency symbols and thousands separators are removed before parsing.
+    /// </summary>
+    private static decimal? ParsePriceText(string? priceText)
+    {
+        if (string.IsNullOrWhiteSpace(priceText))
+            return null;
+
+        var normalizedPrice = priceText
+            .Replace(",", string.Empty)
+            .Replace("₹", string.Empty)
+            .Replace("$", string.Empty)
+            .Replace("€", string.Empty)
+            .Trim();
+
+        if (decimal.TryParse(
+            normalizedPrice,
+            NumberStyles.Number,
+            CultureInfo.InvariantCulture,
+            out var price) && price > 0)
+        {
+            return price;
         }
 
         return null;

@@ -216,6 +216,51 @@ public class HtmlProductExtractorTests
         Assert.Null(result.SellingPrice);
     }
 
+
+    // TEST 6: Extract the visible Croma price when JSON-LD is malformed.
+    [Fact]
+    public async Task ExtractAsync_ExtractsVisiblePriceWhenJsonLdIsMalformed()
+    {
+        var html = """
+        <html>
+            <head>
+                <title>Vivo T5X 5G</title>
+
+                <meta property="og:title"
+                      content="Vivo T5X 5G" />
+
+                <meta name="sku"
+                      content="322101" />
+
+                <script type="application/ld+json">
+                    { invalid json data }
+                </script>
+            </head>
+
+            <body>
+                <span
+                    class="amount"
+                    data-testid="new-price"
+                    id="pdp-product-price">
+                    ₹30,999
+                </span>
+            </body>
+        </html>
+        """;
+
+        var extractor = CreateExtractor(html);
+
+        var result = await extractor.ExtractAsync(
+            "https://www.croma.com/example-product");
+
+        Assert.True(result.IsSuccessful);
+        Assert.Equal("Vivo T5X 5G", result.ProductName);
+        Assert.Equal("322101", result.SKU);
+        Assert.Equal(30999m, result.SellingPrice);
+        Assert.Equal("INR", result.Currency);
+        Assert.Equal("HTML", result.ExtractionMethod);
+    }
+
     /// <summary>
     /// Simulates an HTTP server by returning predefined HTML.
     /// The handler never accesses the internet.

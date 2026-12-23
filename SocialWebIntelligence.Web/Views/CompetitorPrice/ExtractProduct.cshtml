@@ -1,0 +1,129 @@
+﻿@model SocialWebIntelligence.Web.ViewModels.CompetitorPrice.CompetitorProductExtractionViewModel
+
+@{
+    ViewData["Title"] = "Extract Competitor Product";
+}
+
+<div class="container mt-4">
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <div>
+            <h2>Extract Competitor Product</h2>
+            <p class="text-muted mb-0">
+                Extract product information and record competitor pricing.
+            </p>
+        </div>
+
+        <a asp-action="Index" class="btn btn-outline-secondary">
+            Back to Competitors
+        </a>
+    </div>
+
+    <div class="card shadow-sm">
+        <div class="card-body">
+            <form asp-action="ExtractProduct" method="post">
+                @Html.AntiForgeryToken()
+
+                <div asp-validation-summary="ModelOnly"
+                     class="text-danger mb-3"></div>
+
+                <div class="mb-3">
+                    <label asp-for="CompetitorWebsiteId"
+                           class="form-label">
+                        Registered Competitor Website
+                    </label>
+
+                    <select asp-for="CompetitorWebsiteId"
+                            asp-items="Model.CompetitorWebsites"
+                            class="form-select">
+                        <option value="">Select a competitor website</option>
+                    </select>
+
+                    <span asp-validation-for="CompetitorWebsiteId"
+                          class="text-danger"></span>
+                </div>
+
+                <div class="mb-3">
+                    <label asp-for="ProductUrl"
+                           class="form-label">
+                        Product Page URL
+                    </label>
+
+                    <input asp-for="ProductUrl"
+                           class="form-control"
+                           placeholder="https://example.com/product-page" />
+
+                    <span asp-validation-for="ProductUrl"
+                          class="text-danger"></span>
+
+                    <div class="form-text">
+                        Enter a product page belonging to the selected website.
+                    </div>
+                </div>
+
+                <button type="submit" class="btn btn-primary">
+                    Extract Product Information
+                </button>
+            </form>
+        </div>
+    </div>
+
+    @if (Model.ExtractionCompleted)
+    {
+        <div class="card shadow-sm mt-4">
+            <div class="card-header">
+                <h5 class="mb-0">Extraction Result</h5>
+            </div>
+
+            <div class="card-body">
+                @if (!string.IsNullOrWhiteSpace(Model.FailureReason))
+                {
+                    <div class="alert alert-warning">
+                        <strong>Extraction was not saved.</strong>
+                        <p class="mb-0">@Model.FailureReason</p>
+                    </div>
+                }
+
+                <dl class="row">
+                    <dt class="col-sm-3">Product Name</dt>
+                    <dd class="col-sm-9">@(Model.ProductName ?? "Not found")</dd>
+
+                    <dt class="col-sm-3">Brand</dt>
+                    <dd class="col-sm-9">@(Model.Brand ?? "Not found")</dd>
+
+                    <dt class="col-sm-3">Model</dt>
+                    <dd class="col-sm-9">@(Model.Model ?? "Not found")</dd>
+
+                    <dt class="col-sm-3">SKU</dt>
+                    <dd class="col-sm-9">@(Model.SKU ?? "Not found")</dd>
+
+                    <dt class="col-sm-3">Regular Price</dt>
+                    <dd class="col-sm-9">
+                        @(Model.RegularPrice?.ToString("N2") ?? "Not found")
+                    </dd>
+
+                    <dt class="col-sm-3">Selling Price</dt>
+                    <dd class="col-sm-9">
+                        @(Model.SellingPrice?.ToString("N2") ?? "Not found")
+                    </dd>
+
+                    <dt class="col-sm-3">Currency</dt>
+                    <dd class="col-sm-9">@(Model.Currency ?? "Not found")</dd>
+
+                    <dt class="col-sm-3">Availability</dt>
+                    <dd class="col-sm-9">@Model.Availability</dd>
+
+                    <dt class="col-sm-3">Extraction Method</dt>
+                    <dd class="col-sm-9">
+                        @(Model.ExtractionMethod ?? "Unknown")
+                    </dd>
+                </dl>
+            </div>
+        </div>
+    }
+</div>
+
+@section Scripts {
+    @{
+        await Html.RenderPartialAsync("_ValidationScriptsPartial");
+    }
+}

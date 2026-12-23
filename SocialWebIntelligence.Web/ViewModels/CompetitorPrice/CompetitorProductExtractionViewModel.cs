@@ -2,7 +2,7 @@
 using System.ComponentModel.DataAnnotations;
 using Microsoft.AspNetCore.Mvc.Rendering;
 
-namespace SocialWebIntelligence.Web.ViewModels;
+namespace SocialWebIntelligence.Web.ViewModels.CompetitorPrice;
 
 /// <summary>
 /// Holds the product URL submitted for extraction
@@ -55,4 +55,14 @@ public class CompetitorProductExtractionViewModel
     /// Indicates whether extraction returned usable product information.
     /// </summary>
     public bool ExtractionCompleted { get; set; }
+
+    /// <summary>
+    /// Explains why extraction failed, or why the result could not be saved.
+    /// </summary>
+    public string? FailureReason { get; set; }
+
+    /// <summary>
+    /// ID of the product saved after successful extraction.
+    /// </summary>
+    public int? SavedProductId { get; set; }
 }
