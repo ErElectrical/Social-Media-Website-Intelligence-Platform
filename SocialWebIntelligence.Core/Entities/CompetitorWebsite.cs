@@ -47,4 +47,10 @@ public class CompetitorWebsite
     /// Navigation property to the owning competitor.
     /// </summary>
     public Competitor? Competitor { get; set; }
+
+    /// <summary>
+    /// Historical collection attempts for this website.
+    /// </summary>
+    public ICollection<WebsiteCollectionAttempt> CollectionAttempts
+    { get; set; } = new List<WebsiteCollectionAttempt>();
 }

@@ -1,13 +1,14 @@
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
+using SocialWebIntelligence.Infrastructure.Collectors.CompetitorPrice;
 using SocialWebIntelligence.Infrastructure.Collectors.Websites;
 using SocialWebIntelligence.Infrastructure.Collectors.WebSites;
 using SocialWebIntelligence.Infrastructure.Data;
 using SocialWebIntelligence.Infrastructure.Identity;
 using SocialWebIntelligence.Infrastructure.SocialMedia.Security;
 using SocialWebIntelligence.Web.Identity;
-using SocialWebIntelligence.Infrastructure.Collectors.CompetitorPrice;
+using System.Net;
 
 
 var builder = WebApplication.CreateBuilder(args);
@@ -121,13 +122,44 @@ builder.Services.AddScoped<
 
 //builder.Services.AddHttpClient<HttpClientWebsiteContentProvider>();
 
+//builder.Services.AddHttpClient<HttpClientWebsiteContentProvider>(client =>
+//{
+//    client.Timeout = TimeSpan.FromSeconds(30);
+
+//    //client.DefaultRequestHeaders.UserAgent.ParseAdd(
+//    //    "SocialWebIntelligence/1.0");
+
+//    client.DefaultRequestHeaders.UserAgent.ParseAdd(
+//    "Mozilla/5.0");
+//});
+
 builder.Services.AddHttpClient<HttpClientWebsiteContentProvider>(client =>
 {
     client.Timeout = TimeSpan.FromSeconds(30);
 
     client.DefaultRequestHeaders.UserAgent.ParseAdd(
-        "SocialWebIntelligence/1.0");
+        "Mozilla/5.0");
+
+    client.DefaultRequestHeaders.Accept.ParseAdd(
+        "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8");
+
+    client.DefaultRequestHeaders.AcceptLanguage.ParseAdd(
+        "en-US,en;q=0.9");
+})
+.ConfigurePrimaryHttpMessageHandler(() =>
+{
+    // Maintain cookies between requests, similar to requests.Session().
+    return new HttpClientHandler
+    {
+        UseCookies = true,
+        CookieContainer = new CookieContainer(),
+        AllowAutoRedirect = true
+    };
 });
+
+
+builder.Services.AddScoped<WebsiteCollectionAttemptService>();
+
 
 // Registers the static HTML product extractor.
 // Transient lifetime is appropriate because the extractor

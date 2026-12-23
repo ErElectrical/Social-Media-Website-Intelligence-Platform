@@ -492,6 +492,55 @@ namespace SocialWebIntelligence.Infrastructure.Data.Migrations
                     b.ToTable("WebsiteCollections");
                 });
 
+            modelBuilder.Entity("SocialWebIntelligence.Core.Entities.WebsiteCollectionAttempt", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("AccessibilityStatus")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("varchar(50)");
+
+                    b.Property<DateTime>("CollectedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<string>("CollectionMethod")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("varchar(30)");
+
+                    b.Property<int>("CompetitorWebsiteId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("FailureReason")
+                        .HasColumnType("text");
+
+                    b.Property<string>("FinalUrl")
+                        .HasMaxLength(2048)
+                        .HasColumnType("varchar(2048)");
+
+                    b.Property<long>("ResponseTimeMs")
+                        .HasColumnType("bigint");
+
+                    b.Property<int?>("StatusCode")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("WebsiteCollectionId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("WebsiteCollectionId");
+
+                    b.HasIndex("CompetitorWebsiteId", "CollectedAt");
+
+                    b.ToTable("WebsiteCollectionAttempts");
+                });
+
             modelBuilder.Entity("SocialWebIntelligence.Core.Entities.WebsiteCollectionChange", b =>
                 {
                     b.Property<int>("Id")
@@ -721,6 +770,21 @@ namespace SocialWebIntelligence.Infrastructure.Data.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("SocialWebIntelligence.Core.Entities.WebsiteCollectionAttempt", b =>
+                {
+                    b.HasOne("SocialWebIntelligence.Core.Entities.CompetitorWebsite", "CompetitorWebsite")
+                        .WithMany("CollectionAttempts")
+                        .HasForeignKey("CompetitorWebsiteId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("SocialWebIntelligence.Core.Entities.WebsiteCollection", null)
+                        .WithMany("CollectionAttempts")
+                        .HasForeignKey("WebsiteCollectionId");
+
+                    b.Navigation("CompetitorWebsite");
+                });
+
             modelBuilder.Entity("SocialWebIntelligence.Core.Entities.WebsiteCollectionChange", b =>
                 {
                     b.HasOne("SocialWebIntelligence.Core.Entities.WebsiteCollection", null)
@@ -746,6 +810,16 @@ namespace SocialWebIntelligence.Infrastructure.Data.Migrations
             modelBuilder.Entity("SocialWebIntelligence.Core.Entities.CompetitorProduct", b =>
                 {
                     b.Navigation("PriceObservations");
+                });
+
+            modelBuilder.Entity("SocialWebIntelligence.Core.Entities.CompetitorWebsite", b =>
+                {
+                    b.Navigation("CollectionAttempts");
+                });
+
+            modelBuilder.Entity("SocialWebIntelligence.Core.Entities.WebsiteCollection", b =>
+                {
+                    b.Navigation("CollectionAttempts");
                 });
 #pragma warning restore 612, 618
         }

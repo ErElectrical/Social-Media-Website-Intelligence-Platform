@@ -29,5 +29,11 @@ namespace SocialWebIntelligence.Core.Entities
         public string? ErrorMessage { get; set; }
 
         public DateTime CollectedAt { get; set; } = DateTime.UtcNow;
+
+        /// <summary>
+        /// Historical collection attempts for this website.
+        /// </summary>
+        public ICollection<WebsiteCollectionAttempt> CollectionAttempts
+        { get; set; } = new List<WebsiteCollectionAttempt>();
     }
 }

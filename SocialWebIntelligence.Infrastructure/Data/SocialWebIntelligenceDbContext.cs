@@ -33,6 +33,12 @@ public class SocialWebIntelligenceDbContext : IdentityDbContext<ApplicationUser>
         Set<CompetitorWebsite>();
 
     /// <summary>
+    /// Historical accessibility and collection attempts for competitor websites.
+    /// </summary>
+    public DbSet<WebsiteCollectionAttempt> WebsiteCollectionAttempts =>
+        Set<WebsiteCollectionAttempt>();
+
+    /// <summary>
     /// Products discovered from competitor websites.
     /// </summary>
     public DbSet<CompetitorProduct> CompetitorProducts =>
@@ -342,6 +348,47 @@ public class SocialWebIntelligenceDbContext : IdentityDbContext<ApplicationUser>
             entity.HasIndex(x => new
             {
                 x.CompetitorProductId,
+                x.CollectedAt
+            });
+        });
+
+        // -------------------------------------------------------
+        // Website Collection Attempt Configuration
+        // -------------------------------------------------------
+        modelBuilder.Entity<WebsiteCollectionAttempt>(entity =>
+        {
+            entity.HasKey(x => x.Id);
+
+            entity.Property(x => x.CollectionMethod)
+                .HasMaxLength(30)
+                .IsRequired();
+
+            entity.Property(x => x.FinalUrl)
+                .HasMaxLength(2048);
+
+            entity.Property(x => x.AccessibilityStatus)
+                .HasMaxLength(50)
+                .IsRequired();
+
+            entity.Property(x => x.FailureReason)
+                .HasColumnType("text");
+
+            entity.Property(x => x.CollectedAt)
+                .IsRequired();
+
+            entity.Property(x => x.ResponseTimeMs)
+                .IsRequired();
+
+            // Preserve collection history while a website exists.
+            entity.HasOne(x => x.CompetitorWebsite)
+                .WithMany(x => x.CollectionAttempts)
+                .HasForeignKey(x => x.CompetitorWebsiteId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            // Supports retrieving collection history for a website.
+            entity.HasIndex(x => new
+            {
+                x.CompetitorWebsiteId,
                 x.CollectedAt
             });
         });

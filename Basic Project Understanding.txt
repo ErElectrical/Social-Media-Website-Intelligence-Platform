@@ -1,25 +1,28 @@
 # SocialWebIntelligence – Project Progress and Technical Architecture
 
-**Last Updated:** 4 December 2026  
-**Current Development Focus:** Website Intelligence, Multi-Tenant Security and JavaScript-Rendered Website Collection
+**Last Updated:** 23 December 2026  
+**Current Development Focus:** Competitor Price Intelligence, Website Collection Reliability, Multi-Tenant Security and Historical Intelligence
 
 ---
 
 # 1. Project Overview
 
-SocialWebIntelligence is a web-based intelligence platform developed using ASP.NET Core MVC, .NET 9, C#, MariaDB and Entity Framework Core.
+SocialWebIntelligence is a multi-tenant web-based intelligence platform developed using ASP.NET Core MVC, .NET 9, C#, MariaDB and Entity Framework Core.
 
-The primary objective is to collect publicly accessible information from company websites and social media platforms, organize the collected information, maintain historical records and identify meaningful changes over time.
+The platform aims to collect publicly accessible information from company websites and supported social media platforms, organize extracted information, maintain historical records and identify meaningful changes over time.
 
-The platform is being developed around three major capabilities:
+The project has evolved from a basic website collection application into a modular intelligence platform.
+
+The current major capabilities are:
 
 1. **Website Intelligence:** Discover company website pages and extract structured business information.
-2. **Change Intelligence:** Maintain historical snapshots and identify changes in company information over time.
-3. **Social Media Intelligence:** Extend collection capabilities to publicly accessible social media information.
+2. **Change Intelligence:** Maintain historical snapshots and identify changes in company information.
+3. **Competitor Price Intelligence:** Extract competitor product information, monitor selling prices and maintain historical price observations.
+4. **Social Media Intelligence:** Future capability for collecting publicly accessible social media information.
 
-Website intelligence is currently the primary development focus.
+Website Intelligence remains the foundational module. Competitor Price Intelligence is the newer module currently under active development.
 
-The application is being developed with a multi-tenant architecture, allowing different companies to use the platform while maintaining separation of their data.
+The application follows a multi-tenant architecture, allowing different companies to use the platform while maintaining separation of their data.
 
 # 2. Technology Stack
 
@@ -32,37 +35,47 @@ The application is being developed with a multi-tenant architecture, allowing di
 | ORM | Entity Framework Core |
 | HTML Parsing | HtmlAgilityPack |
 | HTTP Collection | HttpClient |
+| Browser Automation | Microsoft Playwright for .NET |
+| JSON Processing | System.Text.Json |
+| Content Hashing | SHA-256 |
 | Frontend | HTML, CSS, Bootstrap, JavaScript |
 | Testing | xUnit, EF Core InMemory |
-| JavaScript Rendering | Microsoft Playwright for .NET (planned) |
+| Version Control | GitHub |
+
+The project prioritizes free and open-source technologies. Paid APIs, services and infrastructure are not part of the current development approach unless explicitly approved.
 
 # 3. Overall System Architecture
 
-The application currently follows a layered architecture.
+The application follows a layered architecture with separate responsibilities for presentation, collection, extraction, persistence and database operations.
 
 ## 3.1 Application Layer – ASP.NET Core MVC
 
 Responsible for:
-- User authentication and authorization.
+- Authentication and authorization.
 - Dashboard rendering.
 - Client and monitored source management.
-- Collection requests.
-- Displaying extracted information.
+- Competitor and competitor website management.
+- Product registration and extraction requests.
+- Displaying collected information.
 - Showing collection history and changes.
 
 Important components:
 - AccountController
 - DashboardController
 - SourcesController
+- CompetitorPriceController
 - MVC Views
 - ViewModels
 
 ## 3.2 Collection and Extraction Layer
 
-Responsible for retrieving website content and extracting useful information.
+Responsible for retrieving webpage content and extracting useful information.
 
-Important components:
+Website Intelligence components:
 - WebsitePageDiscoveryService
+- HttpClientWebsiteContentProvider
+- PlaywrightWebsiteContentProvider
+- HybridWebsiteContentProvider
 - WebsiteContactCollectionService
 - ContactInformationExtractor
 - AboutPageCollectionService
@@ -70,16 +83,24 @@ Important components:
 - GeneralPageCollectionService
 - GeneralPageInformationExtractor
 
+Competitor Price Intelligence components:
+- HtmlProductExtractor
+- HttpClientWebsiteContentProvider
+- Competitor-specific extraction workflow
+
 ## 3.3 Persistence Layer
 
-Responsible for saving collected information and maintaining historical records.
+Responsible for saving extracted information and maintaining historical records.
 
-Important components:
+Website Intelligence:
 - WebsiteCollectionPersistenceService
 - AboutPagePersistenceService
-- SocialWebIntelligenceDbContext
+- GeneralPagePersistenceService (implementation pending)
+- NewsPagePersistenceService
 
-The existing database design uses structured relational entities with extracted page information stored as JSON.
+Competitor Price Intelligence:
+- CompetitorPricePersistenceService
+- WebsiteCollectionAttemptService
 
 ## 3.4 Database Layer
 
@@ -87,26 +108,31 @@ MariaDB stores:
 - Application users and roles.
 - Client information.
 - Monitored website sources.
+- Competitor companies and websites.
+- Extracted website information.
 - Website collection snapshots.
-- Collection history.
-- Historical change records.
+- Historical website changes.
+- Competitor products.
+- Historical price observations.
+- Website collection attempts for competitor websites.
 
-# 4. Implemented Website Intelligence Features
+# 4. Website Intelligence Module
+
+Website Intelligence collects and organizes information from company websites.
+
+Its primary entity is `MonitoredSource`, which represents a company website registered for monitoring.
+
+The main controller is `SourcesController`.
 
 ## 4.1 Website Source Management
 
-Implemented functionality for managing company websites as monitored sources.
-
-A monitored source represents a company website that the platform collects information from.
-
-The source contains information such as:
-- Company name.
-- Website URL.
-- Platform.
-- Client ownership.
-- Active/inactive status.
-
-The source management interface allows authorized users to manage and access monitored websites.
+Implemented functionality:
+- Register company websites as monitored sources.
+- Store company name and website URL.
+- Associate sources with a ClientId.
+- Enable or disable monitoring.
+- Display monitored sources.
+- Restrict access based on authenticated tenant ownership.
 
 ## 4.2 Website Page Discovery
 
@@ -120,36 +146,35 @@ Supported page types:
 - News
 - Careers
 
-Current capabilities:
-- Identifies relevant pages using hyperlinks, link text and URL paths.
+Capabilities:
+- Identifies relevant pages using hyperlinks, link text and URL patterns.
 - Resolves relative URLs.
 - Restricts discovery to the original website host.
 - Removes URL fragments.
 - Prevents duplicate URLs.
 - Supports recursive page discovery.
 - Provides configurable maximum discovery depth and page count.
-- Uses HTTP requests and HtmlAgilityPack for HTML retrieval and parsing.
 
-Default discovery configuration:
-- Maximum depth: 2
+Default configuration:
+- Maximum discovery depth: 2
 - Maximum discovered pages: 50
 
-### How discovery works
+### Discovery workflow
 
-1. The system receives a company website URL.
-2. It downloads the homepage HTML.
-3. HtmlAgilityPack parses the document.
-4. Relevant hyperlinks are identified using URL patterns and link text.
-5. Relative links are converted into absolute URLs.
-6. Discovered pages are classified by page type.
-7. The crawler can visit relevant pages recursively, subject to configured limits.
-8. Duplicate URLs and external hosts are excluded.
+1. Receive a company website URL.
+2. Retrieve homepage HTML.
+3. Parse HTML using HtmlAgilityPack.
+4. Identify relevant hyperlinks.
+5. Convert relative links into absolute URLs.
+6. Classify discovered pages.
+7. Visit relevant pages recursively within configured limits.
+8. Exclude duplicates and external hosts.
 
-## 4.3 Discovered Pages Dashboard
+## 4.3 Discovered Pages Interface
 
-Implemented a Discovered Pages interface in the Sources section.
+Implemented an interface under the Sources section.
 
-The interface displays:
+Displays:
 - Company name.
 - Website URL.
 - Total discovered pages.
@@ -158,33 +183,33 @@ The interface displays:
 - Link to open the original webpage.
 - Refresh Discovery functionality.
 
-The discovery functionality has been tested against a locally hosted sample website.
+Discovery has been tested against a locally hosted sample website.
 
 ## 4.4 Website Contact Intelligence
 
-Implemented the Contact Page collection workflow.
+Implemented Contact Page collection.
 
 The system:
 - Discovers Contact pages.
-- Downloads Contact page HTML.
+- Retrieves Contact page HTML.
 - Extracts publicly available contact information.
 - Extracts page title and metadata.
 - Generates a SHA-256 content hash.
 - Returns structured collection results.
 
-Information extracted includes:
+Extracted information includes:
 - Email addresses.
 - Phone numbers.
 - Physical addresses.
 - Social media links.
 
-The extracted information can be stored through the existing collection persistence infrastructure.
+The existing persistence infrastructure supports saving collected information.
 
 ## 4.5 About Page Intelligence
 
 Implemented a dedicated About Page extraction and persistence workflow.
 
-The system extracts:
+Extracted information:
 - Page title.
 - Meta description.
 - Main heading.
@@ -192,17 +217,17 @@ The system extracts:
 - Description paragraphs.
 
 Additional capabilities:
-- Serializes extracted information into JSON.
-- Generates a content hash from structured information.
-- Compares new information with previous successful collections.
-- Identifies meaningful changes.
-- Saves collection snapshots.
-- Maintains historical change records.
-- Provides About History and change-detail interfaces.
+- JSON serialization.
+- SHA-256 content hashing.
+- Comparison with previous successful collections.
+- Meaningful change detection.
+- Historical snapshot storage.
+- Historical change records.
+- About History and change-detail interfaces.
 
 ## 4.6 General Page Intelligence – Products and Services
 
-Implemented a reusable extraction and collection pipeline for Products and Services pages.
+Implemented reusable extraction and collection services.
 
 ### GeneralPageInformationExtractor
 
@@ -214,7 +239,7 @@ Extracts:
 - Description paragraphs.
 - List items.
 
-The extractor also:
+It also:
 - Removes navigation, header, footer, script, style, noscript and SVG elements.
 - Decodes HTML entities.
 - Normalizes whitespace.
@@ -224,30 +249,109 @@ The extractor also:
 
 Responsible for:
 - Validating HTTP and HTTPS URLs.
-- Downloading webpage HTML.
+- Retrieving webpage HTML.
 - Calling the general information extractor.
-- Generating a SHA-256 hash from serialized structured information.
+- Generating SHA-256 hashes from serialized structured information.
 - Returning a `GeneralPageCollectionResult`.
 
 ### Products and Services Details Views
 
-Created separate MVC views:
+Implemented:
 - ProductDetails.cshtml
 - ServiceDetails.cshtml
 
-Connected these views to the Discovered Pages interface through a View Details action.
+Connected to the Discovered Pages interface through a View Details action.
 
 Currently, these views collect information live when opened.
 
-**General Products and Services database persistence and historical change detection are pending.**
+**Pending:**
+- GeneralPagePersistenceService.
+- Products and Services snapshot persistence.
+- Historical change detection.
+- Collection history interfaces for these page types.
 
-# 5. Collection and Change Detection Architecture
+# 5. Website Content Retrieval Architecture
 
-The project uses a snapshot-based approach to maintain historical website information.
+The Website Intelligence module now supports both direct HTTP retrieval and browser-rendered retrieval.
 
-## 5.1 WebsiteCollection
+This is an important implementation update compared with the earlier project plan dated 4 December 2026.
 
-The existing generic collection entity stores:
+## 5.1 IWebsiteContentProvider
+
+A common abstraction for retrieving webpage content.
+
+It allows collection services to work with webpage content without depending directly on a specific retrieval mechanism.
+
+The implementation includes:
+
+- HttpClientWebsiteContentProvider
+- PlaywrightWebsiteContentProvider
+- HybridWebsiteContentProvider
+
+## 5.2 HttpClientWebsiteContentProvider
+
+Uses HttpClient to retrieve HTML directly from the website server.
+
+Responsibilities:
+- Send HTTP requests.
+- Apply configured request headers.
+- Handle response status codes.
+- Return HTML and response metadata.
+- Handle request failures and timeouts.
+
+This is the lightweight default retrieval mechanism.
+
+## 5.3 PlaywrightWebsiteContentProvider
+
+Implemented using Microsoft Playwright for .NET.
+
+Uses headless Chromium to:
+- Open webpages.
+- Execute JavaScript.
+- Wait for page rendering.
+- Retrieve rendered HTML.
+- Capture final navigation URL.
+- Check navigation response status.
+
+It is intended for pages where required content is generated dynamically.
+
+## 5.4 HybridWebsiteContentProvider
+
+Implemented and registered as the primary `IWebsiteContentProvider` implementation for Website Intelligence.
+
+Its workflow:
+
+1. Attempt HTTP retrieval.
+2. Evaluate whether the returned HTML appears sufficient.
+3. Return HTTP content when sufficient.
+4. Use Playwright when the HTML appears incomplete.
+5. Use Playwright for selected HTTP network failures and timeouts.
+6. Preserve cancellation behavior.
+7. Log provider activity and failures.
+
+The current implementation does not automatically retry the following rejected HTTP responses using Playwright:
+- 401 Unauthorized
+- 403 Forbidden
+- 404 Not Found
+- 429 Too Many Requests
+
+This distinction is intentional. Browser rendering can help with JavaScript-generated content, but it does not guarantee permission to access a restricted website.
+
+### Important architecture distinction
+
+The Website Intelligence module uses the Hybrid provider through `IWebsiteContentProvider`.
+
+The Competitor Price Intelligence module currently uses `HttpClientWebsiteContentProvider` directly through `HtmlProductExtractor`. It does not yet use the Hybrid provider or Playwright fallback.
+
+The two workflows must not be assumed to have identical collection behavior.
+
+# 6. Collection and Change Detection Architecture
+
+The project uses a snapshot-based approach to preserve historical website information.
+
+## 6.1 WebsiteCollection
+
+The generic collection entity stores:
 - Monitored source ID.
 - Page URL.
 - Page type.
@@ -258,9 +362,9 @@ The existing generic collection entity stores:
 - Collection timestamp.
 - Collection error information.
 
-This design allows different website page types to use a common collection structure.
+Different website page types can use the same collection structure.
 
-For example:
+Examples:
 
 | Page Type | Stored information |
 |---|---|
@@ -268,67 +372,350 @@ For example:
 | About | Company description and sections |
 | Products | Product information |
 | Services | Service information |
-| News | News information (future implementation) |
-| Careers | Career information (future implementation) |
+| News | News information |
+| Careers | Career information |
 
-## 5.2 WebsiteCollectionChanges
+## 6.2 WebsiteCollectionChanges
 
 Maintains historical change records associated with website collections.
 
-The objective is to identify changes between successful collections rather than simply overwriting the previous information.
+The objective is to preserve previous snapshots instead of overwriting historical information.
 
-## 5.3 How change detection works
+## 6.3 Change Detection Workflow
 
-The general workflow is:
-
-1. Collect a webpage.
+1. Retrieve webpage content.
 2. Extract structured information.
 3. Serialize the information into JSON.
 4. Generate a SHA-256 hash.
-5. Retrieve the previous successful collection for the same source, page type and page URL.
-6. Compare the new information with the previous snapshot.
-7. Identify whether the content is new, unchanged or changed.
-8. Save a new snapshot and appropriate historical change records.
+5. Retrieve the previous successful snapshot for the same source, page type and page URL.
+6. Compare the new snapshot with the previous snapshot.
+7. Determine whether the content is new, unchanged or changed.
+8. Save the new snapshot and appropriate change records.
 
-### Collection statuses
-
+Collection outcomes:
 - **New:** No previous successful snapshot exists.
-- **Unchanged:** The new content matches the previous content.
-- **Changed:** The collected information differs from the previous snapshot.
+- **Unchanged:** New content matches the previous snapshot.
+- **Changed:** Collected information differs from the previous snapshot.
 
 The About Page workflow already implements persistence and change detection.
 
-The Products and Services pipeline has not yet been connected to the same persistence workflow.
+Products and Services persistence and change detection remain pending.
 
-# 6. Identity and Multi-Tenant Architecture
+# 7. Competitor Price Intelligence Module
 
-The project has progressed from a single-administrator application to the foundation of a multi-tenant platform.
+Competitor Price Intelligence is a separate module introduced to monitor competitor products, prices and availability.
+
+Its purpose is to help businesses understand:
+- Which products competitors sell.
+- How products are priced.
+- Whether products are available.
+- How prices change over time.
+
+This module uses its own entities and controller workflow.
+
+## 7.1 Core Entities
+
+### Competitor
+
+Represents a competitor company.
+
+Important properties:
+- Id
+- ClientId
+- CompanyName
+- Description
+- IsActive
+- CreatedAt
+
+A competitor can own multiple websites.
+
+### CompetitorWebsite
+
+Represents a website belonging to a competitor.
+
+Important properties:
+- Id
+- CompetitorId
+- WebsiteName
+- Url
+- IsActive
+- CreatedAt
+- LastCollectedAt
+
+A competitor website can contain multiple products.
+
+### CompetitorProduct
+
+Represents an extracted or manually registered product.
+
+Product information includes:
+- ProductName
+- ProductUrl
+- SKU
+- Brand
+- Model
+- CompetitorWebsiteId
+- CreatedAt
+
+### PriceObservation
+
+Stores historical price information.
+
+Information includes:
+- SellingPrice
+- RegularPrice
+- Currency
+- Availability
+- Collection timestamp
+
+Previous price observations are preserved when new observations are saved.
+
+## 7.2 CompetitorPriceController
+
+Implemented controller functionality:
+
+- Display competitors.
+- Register competitors.
+- Associate competitors with clients.
+- Register competitor websites.
+- Enable and disable website monitoring.
+- Display registered websites.
+- Manually register products.
+- Display products and their latest price observations.
+- Extract product information from submitted product URLs.
+
+### Tenant authorization
+
+PlatformAdmin can access competitor records across clients.
+
+ClientAdmin and ClientViewer are restricted to their own client records for permitted actions.
+
+Competitor website ownership is verified through its parent Competitor entity.
+
+The product extraction action checks:
+- Selected website ownership.
+- Website active status.
+- Product URL validity.
+- Whether the product URL belongs to the selected registered website.
+
+## 7.3 HtmlProductExtractor
+
+Implemented using:
+- HttpClientWebsiteContentProvider.
+- HtmlAgilityPack.
+- System.Text.Json.
+
+It extracts product information from static HTML.
+
+Supported extraction sources:
+
+1. JSON-LD structured data.
+2. HTML metadata.
+3. Visible product price fallback.
+4. Document title fallback.
+
+Extracted fields:
+- ProductName
+- Brand
+- SKU
+- Model
+- RegularPrice
+- SellingPrice
+- Currency
+- Availability
+- ExtractionMethod
+
+### JSON-LD support
+
+Supports:
+- Schema.org Product.
+- Offer.
+- AggregateOffer.
+- Arrays.
+- Nested @graph structures.
+
+It reads common product properties and offer information.
+
+### HTML metadata fallback
+
+When JSON-LD does not provide information, the extractor checks common metadata fields such as:
+- og:title
+- product:name
+- product:brand
+- sku
+- product:price:amount
+- og:price:amount
+- product:price:currency
+
+### Visible price fallback
+
+A Croma-specific visible-price selector has been implemented as an additional fallback.
+
+It reads the product price from the following HTML element:
+
+`span#pdp-product-price[data-testid='new-price']`
+
+The displayed price is normalized and converted to a decimal value.
+
+The rupee symbol can identify the currency as INR.
+
+### Extraction validation
+
+A successful extraction currently requires:
+- A non-empty product name.
+- A positive selling price.
+
+The extraction result also contains:
+- Success status.
+- Failure reason.
+- Extraction method.
+
+## 7.4 CompetitorPricePersistenceService
+
+Implemented to save successfully extracted products and preserve price history.
+
+Its main operation:
+
+`SaveSuccessfulExtractionAsync(...)`
+
+Responsibilities:
+- Validate extraction results.
+- Validate product information.
+- Validate currency.
+- Verify website ownership against the supplied client.
+- Normalize product URLs.
+- Create or update product records.
+- Append new price observations.
+- Update the competitor website's LastCollectedAt after successful persistence.
+
+The service does not overwrite historical price observations.
+
+### Persistence testing
+
+Implemented tests include:
+
+- SaveSuccessfulExtraction_CreatesProductAndPriceObservation
+- SaveSuccessfulExtraction_ReusesProductAndPreservesPriceHistory
+- SaveSuccessfulExtraction_RejectsAnotherClientsWebsite
+
+The user has confirmed that the persistence tests pass.
+
+## 7.5 Current Website Access Limitation
+
+Live extraction has encountered HTTP 403 responses from websites including Croma and The Souled Store.
+
+A saved Croma HTML fixture was successfully parsed, demonstrating that the extraction logic can process the supplied HTML.
+
+This establishes an important distinction:
+
+- The parser can extract information from suitable HTML.
+- Live website access can still be rejected by the target website.
+
+The current priority is to improve collection diagnostics and accurately distinguish website access failures from extraction failures.
+
+The platform will use permitted access methods, authorized APIs or feeds, merchant permission and other legitimate data sources where appropriate. It will not assume that browser automation guarantees access to restricted websites.
+
+# 8. Website Collection Attempt Tracking
+
+A new collection-attempt tracking foundation has been introduced.
+
+The objective is to retain a record of individual collection attempts, including failed attempts.
+
+## 8.1 WebsiteCollectionAttempt
+
+Implemented entity:
+
+`SocialWebIntelligence.Core.Entities.WebsiteCollectionAttempt`
+
+Stored information:
+- Id
+- CompetitorWebsiteId
+- CollectionMethod
+- StatusCode
+- FinalUrl
+- AccessibilityStatus
+- FailureReason
+- ResponseTimeMs
+- CollectedAt
+
+A navigation property connects the attempt to `CompetitorWebsite`.
+
+## 8.2 WebsiteCollectionAttemptService
+
+Implemented service:
+
+`WebsiteCollectionAttemptService`
+
+Responsible for recording individual attempts in MariaDB.
+
+The service:
+- Validates the competitor website ID.
+- Validates the collection method.
+- Validates accessibility status.
+- Validates response time.
+- Creates an attempt record.
+- Saves the record using Entity Framework Core.
+
+The service has been registered in dependency injection.
+
+## 8.3 Database Migration
+
+The migration for `WebsiteCollectionAttempts` has been generated and applied.
+
+The database now has the entity and relationship required for competitor website collection-attempt history.
+
+## 8.4 Current Integration Status
+
+The entity, service and database migration are implemented.
+
+However, automatic recording has not yet been integrated into the actual product extraction workflow.
+
+The current `CompetitorPriceController` and `HtmlProductExtractor` still need to be updated to capture and record collection outcomes.
+
+The HTTP provider and extraction result need to expose sufficient diagnostic information, particularly:
+- HTTP status code.
+- Final URL.
+- Collection method.
+- Response time.
+- Failure reason.
+
+### Important ownership distinction
+
+The current `WebsiteCollectionAttempt` entity has a foreign key to `CompetitorWebsite`.
+
+It does not reference `MonitoredSource`.
+
+Therefore, a MonitoredSource ID must never be passed to this service as if it were a CompetitorWebsite ID.
+
+Website Intelligence needs its own MonitoredSource-aware attempt-tracking design if collection-attempt history is added to that module.
+
+# 9. Identity and Multi-Tenant Architecture
+
+The project has progressed from a single-administrator application to a multi-tenant architecture foundation.
 
 The objective is to allow multiple companies to use the same application while ensuring that one company's users cannot access another company's information.
 
-## 6.1 Implemented Identity Configuration
+## 9.1 Identity Configuration
 
-ASP.NET Core Identity has been integrated with the existing MariaDB database using Entity Framework Core.
-
-Implemented components:
+Implemented:
 - ApplicationUser
 - IdentityRole
 - IdentitySeeder
 - AccountController
 - ApplicationUserClaimsPrincipalFactory
 
-Identity roles:
+Roles:
 - PlatformAdmin
 - ClientAdmin
 - ClientViewer
 
-## 6.2 Client Entity
+## 9.2 Client Entity
 
-A Client entity has been introduced to represent each subscribing company.
+A Client entity represents each subscribing company.
 
-The relationship is designed so that one client can own multiple monitored sources.
+One client can own multiple monitored sources and competitor records.
 
-## 6.3 ApplicationUser
+## 9.3 ApplicationUser
 
 ApplicationUser extends IdentityUser.
 
@@ -336,7 +723,7 @@ Additional properties:
 - DisplayName
 - Nullable ClientId
 
-The ClientId relationship follows this design:
+Ownership design:
 
 | Account type | ClientId |
 |---|---|
@@ -344,11 +731,9 @@ The ClientId relationship follows this design:
 | ClientAdmin | Required |
 | ClientViewer | Required |
 
-ClientId identifies the company associated with a client employee.
+## 9.4 MonitoredSource Ownership
 
-## 6.4 MonitoredSource Ownership
-
-A ClientId foreign key has been added to MonitoredSource.
+ClientId has been added to MonitoredSource.
 
 The unique index includes:
 - ClientId
@@ -358,73 +743,58 @@ The unique index includes:
 
 The Client relationship uses restricted deletion behavior.
 
-This establishes ownership of monitored sources by individual clients.
-
-## 6.5 Authentication and Claims
+## 9.5 Authentication and Claims
 
 Implemented login and logout using ASP.NET Core Identity.
 
-The custom `ApplicationUserClaimsPrincipalFactory` adds a ClientId claim using the authenticated user's database-backed ApplicationUser.ClientId.
-
-Conceptually:
-
-1. The user submits login credentials.
-2. Identity verifies the password.
-3. Identity generates the user's claims principal.
-4. The custom factory adds the ClientId claim if the user has one.
-5. Identity issues the authentication cookie.
-6. Subsequent requests use the authenticated claims to determine the user's client ownership.
+The custom ApplicationUserClaimsPrincipalFactory adds a ClientId claim using the authenticated user's database-backed ClientId.
 
 The ClientId is not accepted directly from the browser as an authorization decision.
 
-## 6.6 PlatformAdmin Seeding
+## 9.6 PlatformAdmin Seeding
 
 Implemented IdentitySeeder functionality.
 
 It:
-- Creates the required roles if they do not exist.
+- Creates required roles.
 - Checks whether a PlatformAdmin already exists.
 - Creates the initial PlatformAdmin using configured bootstrap credentials.
 - Assigns the PlatformAdmin role.
-- Uses a NULL ClientId for the PlatformAdmin.
+- Uses a NULL ClientId.
 
-## 6.7 Tenant Authorization
+## 9.7 Tenant Authorization
 
-Tenant filtering has been implemented in the reviewed DashboardController and SourcesController actions.
+Tenant filtering has been implemented or reviewed in DashboardController and SourcesController.
 
-The intended access model is:
+Competitor Price Intelligence also uses ownership checks through Competitor and CompetitorWebsite.
+
+Intended access model:
 
 **PlatformAdmin**
 - Can access information across clients.
 
 **ClientAdmin**
-- Should manage information belonging to their own client.
+- Can manage permitted information belonging to their own client.
 
 **ClientViewer**
-- Should have read-only access to information belonging to their own client.
+- Has read-only access to permitted information belonging to their own client.
 
-ClientId is derived from the authenticated user's claims for tenant-scoped operations.
+### Remaining multi-tenant work
 
-The dashboard queries have been reviewed for client filtering.
-
-The SourcesController has also been reviewed for ownership checks across its existing actions, including source management, collection history and discovered-page access.
-
-### Important: Identity implementation is not fully complete
-
-The following functionality is still pending:
 - Client creation interface.
 - ClientAdmin account creation.
 - ClientViewer account creation.
 - Client user management.
-- Client activation/deactivation management.
-- Full tenant-isolation security verification.
+- Client activation/deactivation.
+- Complete tenant-isolation security verification.
 - Cross-tenant integration tests.
+- Role-permission tests for every sensitive action.
 
-The Identity and tenant-isolation work should not be described as fully completed until these remaining requirements have been addressed and tested.
+Identity and tenant isolation should not be considered completely verified until these remaining requirements have been tested.
 
-# 7. Dashboard
+# 10. Dashboard
 
-The dashboard currently contains the following components:
+The dashboard implementation includes:
 
 1. KPI cards:
    - TotalCompanies
@@ -451,139 +821,22 @@ The dashboard currently contains the following components:
 
 7. Recent Collection Activity showing the latest ten collections.
 
-The dashboard functionality has been implemented and its queries reviewed for tenant filtering.
+Dashboard queries have been reviewed for tenant filtering.
 
-# 8. JavaScript-Rendered Website Intelligence
+Visual layout and scrolling refinements remain a separate postponed task and should not block the current collection and persistence work.
 
-## 8.1 Current Limitation
+# 11. Testing Progress
 
-The existing website collection system primarily uses:
-- HttpClient
-- HtmlAgilityPack
+Unit testing is implemented using xUnit and EF Core InMemory where appropriate.
 
-HttpClient downloads the HTML returned by the website server.
+## 11.1 Website Discovery and Extraction
 
-HtmlAgilityPack parses that HTML but does not execute JavaScript.
+Tests have been implemented for website discovery and extraction components.
 
-This creates a limitation with modern websites that generate their content dynamically.
+## 11.2 GeneralPageInformationExtractor
 
-For example, a website might initially return:
-
-```html
-<div id="company-contact"></div>
-<script src="/js/contact.js"></script>
-```
-
-The contact information may only appear after the browser executes JavaScript.
-
-In such cases, the existing HTTP collection process may not capture the actual content.
-
-## 8.2 Proposed Technology: Playwright for .NET
-
-Microsoft Playwright for .NET is planned as an additional browser-rendering capability.
-
-It will use Chromium to:
-- Open webpages in a real browser engine.
-- Execute JavaScript.
-- Wait for dynamic content.
-- Capture the rendered DOM.
-- Interact with page elements when necessary.
-- Return rendered HTML for existing extraction services.
-
-Official documentation:
-https://playwright.dev/dotnet/
-
-## 8.3 Selective Playwright Integration
-
-Playwright will not replace HttpClient.
-
-The intended architecture is to use the existing HTTP collection system by default and invoke Playwright only when necessary.
-
-### Proposed collection workflow
-
-1. A monitored website is submitted for collection.
-2. The existing HTTP collector downloads its HTML.
-3. The existing extraction process evaluates whether the required information is available.
-4. If sufficient information is available, the HTTP result is used.
-5. If evidence indicates that important content is generated dynamically, the Playwright browser provider is invoked.
-6. Playwright loads the webpage and executes JavaScript.
-7. The rendered DOM is captured.
-8. The existing extraction services process the rendered HTML.
-9. The resulting information can be passed into the existing persistence and change-detection pipeline.
-
-### Proposed components
-
-**IWebsiteContentProvider**
-
-A common abstraction for retrieving webpage content.
-
-Potential implementations:
-- HttpWebsiteContentProvider
-- PlaywrightWebsiteContentProvider
-
-**WebsiteCollectionOrchestrator**
-
-Responsible for choosing the collection strategy.
-
-It will coordinate:
-- HTTP collection.
-- Evaluation of collection results.
-- Browser fallback.
-- Re-extraction using rendered HTML.
-
-### When should Playwright be used?
-
-| Situation | Preferred method |
-|---|---|
-| Static HTML contains the required information | HTTP |
-| JavaScript scripts exist but content is already in HTML | HTTP |
-| Important content is missing because it is dynamically generated | Playwright |
-| React, Angular or Vue page renders content after loading | Playwright when needed |
-| Relevant links are generated dynamically | Playwright |
-| Page requires browser interaction to reveal content | Playwright |
-| Temporary HTTP network failure | Retry HTTP before considering browser fallback |
-
-An empty extracted field alone should not automatically trigger browser rendering. The system needs to distinguish between genuinely missing information and content that was not available in the original HTML.
-
-### Integration principle
-
-Both collection engines should produce HTML that can be processed by the existing extraction pipeline.
-
-The goal is to reuse:
-- WebsitePageDiscoveryService.
-- ContactInformationExtractor.
-- AboutInformationExtractor.
-- GeneralPageInformationExtractor.
-- Existing persistence and change-detection services.
-
-This avoids creating duplicate extraction logic.
-
-### Additional engineering requirements
-
-Before using Playwright in production, the implementation should account for:
-- Browser and page lifecycle management.
-- Configurable navigation and extraction timeouts.
-- Limits on concurrent browser pages.
-- Browser process reuse.
-- Resource consumption.
-- URL validation and SSRF protection.
-- Redirect and subresource security.
-- Error handling and retry policies.
-
-**Status: Planned. No Playwright integration has been implemented yet.**
-
-# 9. Testing Progress
-
-Unit testing has been implemented using xUnit and EF Core InMemory where appropriate.
-
-## 9.1 Website Discovery and Extraction
-
-Unit tests have been implemented for website discovery and extraction components.
-
-## 9.2 GeneralPageInformationExtractor
-
-Five tests were implemented:
-- Extracts all expected information.
+Five tests implemented:
+- Extracts expected information.
 - Removes duplicate headings, paragraphs and list items.
 - Removes unwanted navigation and page elements.
 - Rejects empty HTML.
@@ -591,9 +844,9 @@ Five tests were implemented:
 
 All five extractor tests passed.
 
-## 9.3 GeneralPageCollectionService
+## 11.3 GeneralPageCollectionService
 
-Five tests were added:
+Five tests added:
 - Successfully collects a valid page.
 - Rejects invalid URLs.
 - Handles HTTP errors.
@@ -602,13 +855,26 @@ Five tests were added:
 
 The final execution result should be confirmed separately.
 
-## 9.4 Security Testing
+## 11.4 Competitor Price Persistence
 
-The tenant-isolation audit is ongoing.
+Three important persistence scenarios have been tested:
+- Creates product and price observation.
+- Reuses an existing product and preserves historical prices.
+- Rejects access to another client's competitor website.
 
-Cross-tenant integration tests and complete role-permission tests are still pending.
+The user confirmed these tests passed.
 
-# 10. Current Development Status
+## 11.5 Remaining Testing
+
+- Hybrid provider tests.
+- Playwright provider tests.
+- Collection-attempt service tests.
+- Product extraction diagnostic tests.
+- Cross-tenant integration tests.
+- Complete role-permission tests.
+- End-to-end collection workflow tests.
+
+# 12. Current Development Status
 
 | Component | Status |
 |---|---|
@@ -628,73 +894,109 @@ Cross-tenant integration tests and complete role-permission tests are still pend
 | Services Details View | Implemented |
 | General Page persistence | Pending |
 | General Page change detection | Pending |
+| HttpClient website provider | Implemented |
+| Playwright website provider | Implemented |
+| Hybrid website provider | Implemented and registered |
+| Selective browser fallback | Implemented in Hybrid provider |
+| Competitor registration | Implemented |
+| Competitor website registration | Implemented |
+| Manual product registration | Implemented |
+| Product HTML extraction | Implemented |
+| JSON-LD extraction | Implemented |
+| Croma visible-price fallback | Implemented |
+| Product persistence | Implemented and tested |
+| Historical price observations | Implemented |
+| Collection-attempt entity | Implemented |
+| Collection-attempt migration | Applied |
+| Collection-attempt service | Implemented and registered |
+| Automatic attempt recording | Pending |
+| Product extraction diagnostics | Pending |
+| Competitor extraction browser fallback | Pending |
 | Identity integration | Implemented |
 | PlatformAdmin seeding | Implemented |
 | Client ownership foundation | Implemented |
 | Tenant-scoped dashboard | Implemented and reviewed |
 | SourcesController tenant filtering | Reviewed |
-| Client creation | Pending |
-| ClientAdmin/ClientViewer management | Pending |
 | Complete tenant-isolation audit | In progress |
 | Cross-tenant security tests | Pending |
-| JavaScript-rendered collection | Planned |
+| Client creation and management | Pending |
 | Background collection worker | Not implemented |
 | News Intelligence | Pending |
 | Careers Intelligence | Pending |
 | Social Media Intelligence | Future development |
 
-# 11. Recommended Development Roadmap
+# 13. Current Development Priorities
 
-The development roadmap should prioritize completing the existing foundations before introducing additional collection capabilities.
+Development should continue incrementally, completing existing foundations before adding unrelated capabilities.
 
-## Phase 1 – Complete Tenant Isolation
+## Phase 1 – Competitor Price Collection Diagnostics
 
-1. Finish auditing all existing controller actions.
-2. Review every existing collection entry point.
-3. Verify source ownership before collection and persistence operations.
-4. Review access to snapshots and change records.
-5. Verify role-specific authorization.
-6. Implement and test cross-tenant access restrictions.
-7. Record any remaining security limitations.
+**Current immediate development phase**
 
-## Phase 2 – General Page Persistence
+1. Review ProductExtractionResult.
+2. Review HttpClientWebsiteContentProvider.
+3. Expose HTTP status and response metadata correctly.
+4. Capture response time and final URL.
+5. Integrate WebsiteCollectionAttemptService into the competitor extraction workflow.
+6. Record successful and unsuccessful collection attempts.
+7. Test HTTP 200, HTTP 403, network failures and missing product information.
+8. Preserve historical price observations.
+
+## Phase 2 – Competitor Price Collection Improvements
+
+1. Evaluate legitimate cases for browser-rendered product extraction.
+2. Consider reusing existing content-provider infrastructure where appropriate.
+3. Improve structured product extraction.
+4. Support more product page structures.
+5. Improve product matching and duplicate detection.
+6. Improve historical price and availability reporting.
+7. Provide a website accessibility and collection history interface.
+
+## Phase 3 – General Page Persistence
 
 1. Implement GeneralPagePersistenceService.
-2. Save Products and Services snapshots using the existing WebsiteCollection table.
-3. Implement change detection.
-4. Connect collection history to the details views.
+2. Save Products and Services snapshots using WebsiteCollection.
+3. Implement historical change detection.
+4. Connect collection history to details views.
 5. Build historical comparison interfaces.
-6. Add appropriate persistence tests.
+6. Add persistence tests.
 
-## Phase 3 – JavaScript-Rendered Website Support
+## Phase 4 – Complete Tenant Isolation
 
-1. Install and verify Microsoft.Playwright.
-2. Implement Playwright-based rendered HTML retrieval.
-3. Introduce a common website content provider abstraction.
-4. Implement selective browser fallback.
-5. Integrate the rendering layer with WebsitePageDiscoveryService.
-6. Integrate it with Contact, About and General Page collection.
-7. Add timeout, concurrency and security controls.
-8. Test against static and JavaScript-heavy websites.
+1. Audit all controller actions.
+2. Review all collection entry points.
+3. Verify source and competitor ownership before collection.
+4. Review snapshot and change-record access.
+5. Verify role-specific authorization.
+6. Implement cross-tenant integration tests.
+7. Record remaining security limitations.
 
-## Phase 4 – Extend Website Intelligence
+## Phase 5 – Improve Website Intelligence Reliability
 
-1. Improve extraction against different website structures.
-2. Implement News Page Intelligence.
-3. Implement Careers Page Intelligence.
-4. Expand structured extraction and change tracking.
-5. Improve historical comparison interfaces.
+1. Add MonitoredSource-aware collection-attempt tracking.
+2. Improve provider diagnostics.
+3. Test HTTP and Playwright fallback behavior.
+4. Improve extraction against different website structures.
+5. Add operational collection health reporting.
 
-## Phase 5 – Background Collection
+## Phase 6 – Extend Website Intelligence
+
+1. Implement News Page Intelligence.
+2. Implement Careers Page Intelligence.
+3. Expand structured extraction.
+4. Improve historical comparison.
+5. Improve collection reliability.
+
+## Phase 7 – Background Collection
 
 1. Introduce .NET Worker Service.
 2. Implement scheduled collection.
 3. Add collection job tracking.
 4. Implement retry and failure handling.
-5. Prevent duplicate concurrent collection jobs.
+5. Prevent duplicate concurrent jobs.
 6. Add operational monitoring.
 
-## Phase 6 – Client Management
+## Phase 8 – Client Management
 
 1. Implement Client creation and management.
 2. Implement ClientAdmin account creation.
@@ -703,37 +1005,50 @@ The development roadmap should prioritize completing the existing foundations be
 5. Add account activation and deactivation.
 6. Test the complete multi-tenant workflow.
 
-## Phase 7 – Social Media Intelligence
+## Phase 9 – Social Media Intelligence
 
 Extend the platform to collect publicly accessible information from supported social media platforms.
 
-The exact collection methods will depend on each platform's public access, technical restrictions and applicable terms.
+Collection methods will depend on each platform's access mechanisms, technical restrictions and applicable terms.
 
-# 12. Architectural Principles
+# 14. Architectural Principles
 
-The following principles should guide future development:
+The following principles guide development:
 
 1. **Incremental development:** Implement one capability at a time and verify it before proceeding.
 2. **Reuse existing services:** Avoid duplicating extraction, persistence and change-detection logic.
-3. **Separation of responsibilities:** Keep discovery, content retrieval, extraction, persistence and presentation separate.
+3. **Separation of responsibilities:** Keep discovery, retrieval, extraction, persistence and presentation separate.
 4. **Tenant isolation:** All client-owned data must be accessed through authenticated ownership checks.
-5. **Resource efficiency:** Use lightweight HTTP collection by default and browser rendering only when necessary.
-6. **Historical integrity:** Preserve previous collection snapshots and change records.
+5. **Resource efficiency:** Use lightweight HTTP retrieval by default and browser rendering when necessary.
+6. **Historical integrity:** Preserve previous collection snapshots and price observations.
 7. **Testability:** Build unit and integration tests around important collection and security workflows.
 8. **Maintainability:** Prefer reusable services and clear interfaces over tightly coupled implementations.
 9. **Free and open-source technologies:** Prefer free tools and libraries, avoiding paid services unless explicitly approved.
 10. **Controlled changes:** Avoid unrelated refactoring when implementing individual features.
+11. **Honest collection status:** Distinguish website accessibility, content retrieval, extraction success and persistence success.
+12. **Legitimate access:** Do not treat browser automation as permission to bypass website access restrictions.
 
-# 13. Conclusion
+# 15. Conclusion
 
-SocialWebIntelligence has evolved from a basic website collection application into a multi-page website intelligence platform with structured extraction, historical collection capabilities and a multi-tenant Identity foundation.
+SocialWebIntelligence has evolved into a modular intelligence platform with two distinct implemented development tracks.
 
-The platform currently supports website page discovery, recursive crawling, Contact information extraction, About Page Intelligence, Products and Services information extraction, dashboard reporting and the initial implementation of multi-client access controls.
+**Website Intelligence** provides company website discovery, content collection, structured extraction and historical information tracking. Its retrieval architecture now supports both HttpClient and Playwright through a Hybrid provider.
 
-The next immediate priorities are:
+**Competitor Price Intelligence** introduces competitor registration, product extraction, product persistence and historical price observations. Its collection-attempt database foundation has also been created, with automatic tracking integration still pending.
 
-1. Complete tenant-isolation verification.
-2. Implement persistence and historical change detection for Products and Services pages.
-3. Introduce selective JavaScript-rendered website collection using Playwright.
+The multi-tenant Identity foundation is in place, but complete security verification and client management remain unfinished.
 
-The long-term objective is to develop a reusable intelligence platform capable of monitoring company websites, extracting structured information, tracking historical changes and eventually supporting broader business and social media intelligence capabilities.
+The immediate development priority is to improve Competitor Price Intelligence diagnostics and integrate collection-attempt history correctly. After that, the project should complete General Page persistence and change detection, followed by the remaining tenant-security and collection-reliability work.
+
+The long-term objective is to build a reusable business intelligence platform capable of monitoring company websites, discovering products and services, tracking competitor prices, identifying historical changes and eventually supporting broader social media intelligence.
+
+---
+
+**Current checkpoint – 23 December 2026**
+
+The next coding session should begin with:
+
+1. `ProductExtractionResult.cs`
+2. `HttpClientWebsiteContentProvider.cs`
+
+These files are needed to complete extraction diagnostics and correctly integrate collection-attempt tracking into the Competitor Price Intelligence workflow.

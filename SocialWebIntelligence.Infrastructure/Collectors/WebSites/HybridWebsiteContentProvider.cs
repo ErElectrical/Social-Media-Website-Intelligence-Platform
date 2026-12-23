@@ -50,6 +50,32 @@ public sealed class HybridWebsiteContentProvider : IWebsiteContentProvider
         {
             throw;
         }
+        //catch (HttpRequestException ex)
+        //{
+        //    _logger.LogWarning(
+        //        ex,
+        //        "HttpClient failed for {Url}. Trying Playwright.",
+        //        url);
+        //}
+
+        // These responses indicate that the website has explicitly
+        // denied access or that the requested page does not exist.
+        // Retrying through Playwright is not useful in these cases.
+        catch (HttpRequestException ex)
+            when (ex.StatusCode == System.Net.HttpStatusCode.Forbidden ||
+                  ex.StatusCode == System.Net.HttpStatusCode.Unauthorized ||
+                  ex.StatusCode == System.Net.HttpStatusCode.NotFound ||
+                  ex.StatusCode == System.Net.HttpStatusCode.TooManyRequests)
+        {
+            _logger.LogWarning(
+                "Website access rejected. URL: {Url}, HTTP Status: {StatusCode}",
+                url,
+                (int?)ex.StatusCode);
+
+            throw;
+        }
+
+        // Other HTTP failures can still use the browser fallback.
         catch (HttpRequestException ex)
         {
             _logger.LogWarning(

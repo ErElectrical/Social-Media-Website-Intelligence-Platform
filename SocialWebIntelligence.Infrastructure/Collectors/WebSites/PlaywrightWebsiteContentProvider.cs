@@ -67,6 +67,24 @@ public sealed class PlaywrightWebsiteContentProvider
 
             cancellationToken.ThrowIfCancellationRequested();
 
+            //var html = await page.ContentAsync();
+            //var finalUrl = page.Url;
+
+            //return new WebsitePageContent(
+            //    html,
+            //    response?.Status ?? 0,
+            //    finalUrl);
+
+            // A browser may successfully render an error page.
+            // Do not treat an unsuccessful HTTP response as successful collection.
+            if (response != null && !response.Ok)
+            {
+                throw new HttpRequestException(
+                    $"Browser navigation returned HTTP {response.Status}.",
+                    null,
+                    (System.Net.HttpStatusCode)response.Status);
+            }
+
             var html = await page.ContentAsync();
             var finalUrl = page.Url;
 
