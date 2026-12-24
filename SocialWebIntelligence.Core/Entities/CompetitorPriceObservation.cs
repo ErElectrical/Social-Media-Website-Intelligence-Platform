@@ -50,4 +50,30 @@ public class CompetitorPriceObservation
     /// Navigation property to the associated product.
     /// </summary>
     public CompetitorProduct? CompetitorProduct { get; set; }
+
+
+    /// <summary>
+    /// Selling price recorded in the immediately preceding observation,
+    /// provided both observations use the same currency.
+    /// </summary>
+    public decimal? PreviousSellingPrice { get; set; }
+
+    /// <summary>
+    /// Difference between current and previous selling prices.
+    /// Positive means an increase; negative means a decrease.
+    /// </summary>
+    public decimal? PriceChangeAmount { get; set; }
+
+    /// <summary>
+    /// Percentage difference relative to the previous selling price.
+    /// Null when no valid comparison is available.
+    /// </summary>
+    public decimal? PriceChangePercentage { get; set; }
+
+    /// <summary>
+    /// Classification: Initial, Increased, Decreased, Unchanged,
+    /// or CurrencyChanged.
+    /// </summary>
+    public string PriceChangeType { get; set; } = "Initial";
+
 }

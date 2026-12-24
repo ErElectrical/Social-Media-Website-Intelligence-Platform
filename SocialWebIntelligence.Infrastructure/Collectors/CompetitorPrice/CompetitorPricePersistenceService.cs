@@ -156,13 +156,96 @@ public sealed class CompetitorPricePersistenceService
 
         // Always append a new observation.
         // Never update or delete an older price observation.
+        //var observation = new CompetitorPriceObservation
+        //{
+        //    CompetitorProduct = product,
+        //    RegularPrice = extraction.RegularPrice is > 0
+        //        ? extraction.RegularPrice
+        //        : null,
+        //    SellingPrice = extraction.SellingPrice.Value,
+        //    Currency = currency,
+        //    Availability = string.IsNullOrWhiteSpace(extraction.Availability)
+        //        ? "Unknown"
+        //        : extraction.Availability.Trim(),
+        //    ExtractionMethod = string.IsNullOrWhiteSpace(extraction.ExtractionMethod)
+        //        ? "Unknown"
+        //        : extraction.ExtractionMethod.Trim(),
+        //    CollectedAt = collectedAt,
+
+
+        //};
+
+
+        // Retrieve the most recent observation for this product.
+        // A newly registered product has no database ID or price history yet.
+        CompetitorPriceObservation? previousObservation = null;
+
+        if (product!.Id > 0)
+        {
+            previousObservation = await _context.CompetitorPriceObservations
+                .AsNoTracking()
+                .Where(x => x.CompetitorProductId == product.Id)
+                .OrderByDescending(x => x.CollectedAt)
+                .ThenByDescending(x => x.Id)
+                .FirstOrDefaultAsync(cancellationToken);
+        }
+
+        decimal currentPrice = extraction.SellingPrice.Value;
+
+        decimal? previousPrice = null;
+        decimal? priceChangeAmount = null;
+        decimal? priceChangePercentage = null;
+
+        // The first observation establishes the baseline price.
+        string priceChangeType = "Initial";
+
+        if (previousObservation != null)
+        {
+            // Currency changes must not be treated as price increases or decreases.
+            if (!string.Equals(
+                    previousObservation.Currency,
+                    currency,
+                    StringComparison.OrdinalIgnoreCase))
+            {
+                priceChangeType = "CurrencyChanged";
+            }
+            else if (previousObservation.SellingPrice is > 0)
+            {
+                previousPrice = previousObservation.SellingPrice.Value;
+
+                // Positive difference means an increase; negative means a decrease.
+                decimal difference = currentPrice - previousPrice.Value;
+
+                priceChangeAmount = difference;
+
+                priceChangeType = difference switch
+                {
+                    > 0 => "Increased",
+                    < 0 => "Decreased",
+                    _ => "Unchanged"
+                };
+
+                // Calculate percentage relative to the previous selling price.
+                priceChangePercentage = decimal.Round(
+                    (difference / previousPrice.Value) * 100m,
+                    4,
+                    MidpointRounding.AwayFromZero);
+            }
+        }
+
+        // Always append a new observation.
+        // Never update or delete an older price observation.
         var observation = new CompetitorPriceObservation
         {
             CompetitorProduct = product,
             RegularPrice = extraction.RegularPrice is > 0
                 ? extraction.RegularPrice
                 : null,
-            SellingPrice = extraction.SellingPrice.Value,
+            SellingPrice = currentPrice,
+            PreviousSellingPrice = previousPrice,
+            PriceChangeAmount = priceChangeAmount,
+            PriceChangePercentage = priceChangePercentage,
+            PriceChangeType = priceChangeType,
             Currency = currency,
             Availability = string.IsNullOrWhiteSpace(extraction.Availability)
                 ? "Unknown"
@@ -172,6 +255,9 @@ public sealed class CompetitorPricePersistenceService
                 : extraction.ExtractionMethod.Trim(),
             CollectedAt = collectedAt
         };
+
+        _context.CompetitorPriceObservations.Add(observation);
+
 
         _context.CompetitorPriceObservations.Add(observation);
 

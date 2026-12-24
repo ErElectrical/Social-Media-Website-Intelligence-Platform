@@ -344,6 +344,23 @@ public class SocialWebIntelligenceDbContext : IdentityDbContext<ApplicationUser>
                 .HasForeignKey(x => x.CompetitorProductId)
                 .OnDelete(DeleteBehavior.Restrict);
 
+
+            // Store price comparison values with consistent decimal precision.
+            entity.Property(x => x.PreviousSellingPrice)
+                .HasPrecision(18, 2);
+
+            entity.Property(x => x.PriceChangeAmount)
+                .HasPrecision(18, 2);
+
+            // Four decimal places provide better accuracy for percentage calculations.
+            entity.Property(x => x.PriceChangePercentage)
+                .HasPrecision(18, 4);
+
+            entity.Property(x => x.PriceChangeType)
+                .HasMaxLength(20)
+                .IsRequired();
+
+
             // Supports efficient retrieval of price history by date.
             entity.HasIndex(x => new
             {
