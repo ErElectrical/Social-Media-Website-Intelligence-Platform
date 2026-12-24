@@ -16,9 +16,10 @@ public class CompetitorWebsiteCreateViewModel
     [Display(Name = "Website Name")]
     public string WebsiteName { get; set; } = string.Empty;
 
+    // The controller validates that this is an absolute HTTP/HTTPS URL.
+    // Avoid [Url] because local development URLs must also be supported.
     [Required(ErrorMessage = "Website URL is required.")]
     [StringLength(2048)]
-    [Url(ErrorMessage = "Enter a valid website URL.")]
     [Display(Name = "Website URL")]
     public string Url { get; set; } = string.Empty;
 

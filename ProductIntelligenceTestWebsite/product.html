@@ -1,0 +1,74 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>TestPro X1 Smartphone - Test Store</title>
+
+    <!-- Basic product metadata for fallback extraction -->
+    <meta property="og:title" content="TestPro X1 Smartphone">
+    <meta property="og:type" content="product">
+    <meta property="og:price:amount" content="24999">
+    <meta property="og:price:currency" content="INR">
+
+    <meta name="product:brand" content="TestPro">
+    <meta name="product:price:amount" content="24999">
+    <meta name="product:price:currency" content="INR">
+    <meta name="product:availability" content="in stock">
+
+    <!-- Structured product information (JSON-LD) -->
+    <script type="application/ld+json">
+    {
+        "@context": "https://schema.org/",
+        "@type": "Product",
+        "name": "TestPro X1 Smartphone",
+        "brand": {
+            "@type": "Brand",
+            "name": "TestPro"
+        },
+        "sku": "TP-X1-128",
+        "model": "X1",
+        "description": "Test smartphone with 8GB RAM and 128GB storage.",
+        "offers": {
+            "@type": "Offer",
+            "url": "http://127.0.0.1:8000/product.html",
+            "price": "24999.00",
+            "priceCurrency": "INR",
+            "availability": "https://schema.org/InStock",
+            "itemCondition": "https://schema.org/NewCondition"
+        }
+    }
+    </script>
+</head>
+
+<body>
+
+    <header>
+        <h1>Test Store</h1>
+        <p>Local product extraction testing website</p>
+    </header>
+
+    <main>
+        <h2>TestPro X1 Smartphone</h2>
+
+        <p><strong>Brand:</strong> TestPro</p>
+        <p><strong>Model:</strong> X1</p>
+        <p><strong>SKU:</strong> TP-X1-128</p>
+
+        <h3>Specifications</h3>
+        <ul>
+            <li>8 GB RAM</li>
+            <li>128 GB Storage</li>
+            <li>5G Connectivity</li>
+            <li>5000 mAh Battery</li>
+        </ul>
+
+        <h2>Price: ₹24,999</h2>
+
+        <p>Availability: In Stock</p>
+    </main>
+
+</body>
+</html>

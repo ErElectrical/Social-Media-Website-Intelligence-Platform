@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.Mvc.Rendering;
 using Microsoft.EntityFrameworkCore;
 using SocialWebIntelligence.Core.Entities;
 using SocialWebIntelligence.Infrastructure.Collectors.CompetitorPrice;
+using SocialWebIntelligence.Infrastructure.Collectors.Websites;
 using SocialWebIntelligence.Infrastructure.Data;
 using SocialWebIntelligence.Infrastructure.Identity;
 using SocialWebIntelligence.Web.ViewModels.CompetitorPrice;
@@ -27,16 +28,21 @@ public class CompetitorPriceController : Controller
     // Saves product details and appends price observations.
     private readonly CompetitorPricePersistenceService _pricePersistenceService;
 
+    // Records every competitor website collection attempt independently.
+    private readonly WebsiteCollectionAttemptService _collectionAttemptService;
+
     public CompetitorPriceController(
-    SocialWebIntelligenceDbContext context,
-    UserManager<ApplicationUser> userManager,
-    HtmlProductExtractor productExtractor,
-    CompetitorPricePersistenceService pricePersistenceService)
+       SocialWebIntelligenceDbContext context,
+       UserManager<ApplicationUser> userManager,
+       HtmlProductExtractor productExtractor,
+       CompetitorPricePersistenceService pricePersistenceService,
+       WebsiteCollectionAttemptService collectionAttemptService)
     {
         _context = context;
         _userManager = userManager;
         _productExtractor = productExtractor;
         _pricePersistenceService = pricePersistenceService;
+        _collectionAttemptService = collectionAttemptService;
     }
 
 
@@ -771,6 +777,21 @@ public class CompetitorPriceController : Controller
         var extraction = await _productExtractor.ExtractAsync(
             productUrl,
             cancellationToken);
+
+        // Record the website collection attempt before deciding whether
+        // product information is sufficient for price persistence.
+        // Use the authorized CompetitorWebsite.Id, never a MonitoredSource ID.
+        await _collectionAttemptService.RecordAttemptAsync(
+            competitorWebsiteId: website.Id,
+            collectionMethod: "HttpClient",
+            statusCode: extraction.HttpStatusCode,
+            finalUrl: extraction.FinalUrl,
+            accessibilityStatus: extraction.AccessibilityStatus,
+            failureReason: extraction.FailureReason,
+            responseTimeMs: extraction.ResponseTimeMs,
+            cancellationToken: cancellationToken);
+
+
 
         model.ExtractionCompleted = true;
         model.ProductName = extraction.ProductName;

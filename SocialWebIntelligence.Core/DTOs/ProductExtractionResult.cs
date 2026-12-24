@@ -75,4 +75,27 @@ public class ProductExtractionResult
     /// Stored in UTC.
     /// </summary>
     public DateTime ExtractedAt { get; set; } = DateTime.UtcNow;
+
+    /// <summary>
+    /// HTTP response status received during collection.
+    /// Null when the request did not receive an HTTP response.
+    /// </summary>
+    public int? HttpStatusCode { get; set; }
+
+    /// <summary>
+    /// Final page URL after redirects, when available.
+    /// </summary>
+    public string? FinalUrl { get; set; }
+
+    /// <summary>
+    /// Total duration of the collection and extraction attempt.
+    /// </summary>
+    public long ResponseTimeMs { get; set; }
+
+    /// <summary>
+    /// Describes website accessibility independently of extraction success.
+    /// Examples: Accessible, AccessDenied, NotFound, RateLimited,
+    /// ServerError, Timeout, ConnectionFailed.
+    /// </summary>
+    public string AccessibilityStatus { get; set; } = "Unknown";
 }

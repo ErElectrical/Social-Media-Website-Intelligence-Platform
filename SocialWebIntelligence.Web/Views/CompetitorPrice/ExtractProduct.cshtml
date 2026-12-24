@@ -43,21 +43,28 @@
                 </div>
 
                 <div class="mb-3">
-                    <label asp-for="ProductUrl"
+                    @* <label asp-for="ProductUrl"
                            class="form-label">
                         Product Page URL
-                    </label>
+                    </label> *@
 
-                    <input asp-for="ProductUrl"
+                    @* <input asp-for="ProductUrl"
                            class="form-control"
-                           placeholder="https://example.com/product-page" />
+                          @*  placeholder="https://example.com/product-page" /> 
+                           placeholder="http://localhost:8000/product.html" /> *@
 
-                    <span asp-validation-for="ProductUrl"
-                          class="text-danger"></span>
+                    @* <span asp-validation-for="ProductUrl"
+                          class="text-danger"></span> *@
 
-                    <div class="form-text">
+                   @*  <div class="form-text">
                         Enter a product page belonging to the selected website.
-                    </div>
+                    </div> *@
+
+                    <input type="text"
+                           id="ProductUrl"
+                           name="ProductUrl"
+                           class="form-control"
+                           placeholder="http://localhost:8000/product.html" />
                 </div>
 
                 <button type="submit" class="btn btn-primary">

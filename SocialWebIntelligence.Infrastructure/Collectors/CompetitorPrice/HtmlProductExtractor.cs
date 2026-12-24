@@ -5,6 +5,9 @@ using SocialWebIntelligence.Core.DTOs;
 using SocialWebIntelligence.Infrastructure.Collectors.Websites;
 using System.Globalization;
 using System.Text.Json;
+using System.Diagnostics;
+using System.Net;
+using System.Net.Http;
 
 namespace SocialWebIntelligence.Infrastructure.Collectors.CompetitorPrice;
 
@@ -41,12 +44,28 @@ public sealed class HtmlProductExtractor
         string productUrl,
         CancellationToken cancellationToken = default)
     {
+
+        // Track the complete collection and extraction duration.
+        var stopwatch = Stopwatch.StartNew();
+
+        // Preserve response details so they are available even if parsing fails.
+        int? responseStatusCode = null;
+        string? finalUrl = null;
+        bool pageRetrieved = false;
         try
         {
+
+            
+
             // Download the original HTML without launching a browser.
             var page = await _httpProvider.GetPageAsync(
                 productUrl,
                 cancellationToken);
+
+            // Preserve HTTP metadata before starting product extraction.
+            responseStatusCode = page.StatusCode;
+            finalUrl = page.FinalUrl;
+            pageRetrieved = true;
 
             // Load the HTML into HtmlAgilityPack for parsing.
             var document = new HtmlDocument();
@@ -182,15 +201,69 @@ public sealed class HtmlProductExtractor
                 "HTML product extraction failed for {Url}.",
                 productUrl);
 
+            stopwatch.Stop();
+
+            var httpException = ex as HttpRequestException;
+
             return new ProductExtractionResult
             {
                 IsSuccessful = false,
                 ExtractionMethod = "HTML",
-                FailureReason = ex.Message
+                FailureReason = ex.Message,
+
+                // Preserve the HTTP response when one was received.
+                HttpStatusCode = responseStatusCode
+                    ?? (httpException?.StatusCode.HasValue == true
+                        ? (int)httpException.StatusCode.Value
+                        : null),
+
+                FinalUrl = finalUrl,
+                ResponseTimeMs = stopwatch.ElapsedMilliseconds,
+
+                // A page that was successfully retrieved is accessible,
+                // even if product parsing subsequently fails.
+                AccessibilityStatus = pageRetrieved
+                    ? "Accessible"
+                    : GetAccessibilityStatus(
+                        httpException?.StatusCode,
+                        ex)
             };
         }
     }
 
+
+    /// <summary>
+    /// Classifies a failed HTTP collection attempt.
+    /// This describes website accessibility, not product extraction success.
+    /// </summary>
+    private static string GetAccessibilityStatus(
+        HttpStatusCode? statusCode,
+        Exception exception)
+    {
+        // An HTTP client timeout does not necessarily produce an HTTP status.
+        if (exception is OperationCanceledException)
+            return "Timeout";
+
+        if (!statusCode.HasValue)
+        {
+            return exception is HttpRequestException
+                ? "ConnectionFailed"
+                : "CollectionError";
+        }
+
+        return statusCode.Value switch
+        {
+            HttpStatusCode.Unauthorized => "AccessDenied",
+            HttpStatusCode.Forbidden => "AccessDenied",
+            HttpStatusCode.NotFound => "NotFound",
+            HttpStatusCode.RequestTimeout => "Timeout",
+            HttpStatusCode.TooManyRequests => "RateLimited",
+
+            _ when (int)statusCode.Value >= 500 => "ServerError",
+
+            _ => "HttpError"
+        };
+    }
 
     /// <summary>
     /// Extracts product information from JSON-LD structured data.

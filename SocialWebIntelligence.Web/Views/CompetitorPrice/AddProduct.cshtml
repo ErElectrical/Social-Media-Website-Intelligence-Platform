@@ -37,10 +37,16 @@
 
             <div class="mb-3">
                 <label asp-for="ProductUrl" class="form-label"></label>
-                <input asp-for="ProductUrl"
+                @* <input asp-for="ProductUrl"
                        class="form-control"
-                       placeholder="https://example.com/product" />
-                <span asp-validation-for="ProductUrl"
+                       placeholder="https://example.com/product" /> *@
+
+                       <input asp-for="ProductUrl"
+                       type="text"
+                       class="form-control"
+                       placeholder="http://localhost:8000/product.html"
+                       autocomplete="url" />
+                @* <span asp-validation-for="ProductUrl" *@
                       class="text-danger"></span>
             </div>
 
