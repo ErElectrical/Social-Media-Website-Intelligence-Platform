@@ -180,7 +180,22 @@ public sealed class HtmlProductExtractor
                 result.FailureReason = null;
             }
 
-            
+            // Stop the timer after the complete download and extraction operation.
+            stopwatch.Stop();
+
+            // Preserve HTTP response metadata for successful as well as
+            // unsuccessful product extraction attempts.
+            result.HttpStatusCode = responseStatusCode;
+            result.FinalUrl = finalUrl;
+            result.ResponseTimeMs = stopwatch.ElapsedMilliseconds;
+
+            // Accessibility and extraction success are separate concepts.
+            // A page can be accessible even when its product price is missing.
+            result.AccessibilityStatus = "Accessible";
+
+            // Record the actual extraction completion time in UTC.
+            result.ExtractedAt = DateTime.UtcNow;
+
             _logger.LogInformation(
                 "HTML extraction completed for {Url}. Success: {Success}",
                 productUrl,

@@ -22,6 +22,7 @@
   <ItemGroup>
     <ProjectReference Include="..\SocialWebIntelligence.Core\SocialWebIntelligence.Core.csproj" />
     <ProjectReference Include="..\SocialWebIntelligence.Infrastructure\SocialWebIntelligence.Infrastructure.csproj" />
+	  <ProjectReference Include="..\SocialWebIntelligence.Worker\SocialWebIntelligence.Worker.csproj" />
   </ItemGroup>
 
 </Project>

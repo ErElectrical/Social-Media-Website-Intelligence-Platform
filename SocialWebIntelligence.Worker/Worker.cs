@@ -1,6 +1,7 @@
 
 using Microsoft.EntityFrameworkCore;
 using SocialWebIntelligence.Core.Entities;
+using SocialWebIntelligence.Infrastructure.Collectors.CompetitorPrice;
 using SocialWebIntelligence.Infrastructure.Collectors.Websites;
 using SocialWebIntelligence.Infrastructure.Data;
 
@@ -68,11 +69,23 @@ public class Worker : BackgroundService
                     "Starting website collection cycle at {Time}.",
                     DateTimeOffset.Now);
 
-                // Execute one complete collection cycle.
+                // -------------------------------------------------
+                // JOB 1: WEBSITE INTELLIGENCE
+                // -------------------------------------------------
                 await RunCollectionCycleAsync(stoppingToken);
 
                 _logger.LogInformation(
-                    "Website collection cycle completed.");
+                   "Website Intelligence collection cycle completed.");
+
+                // -------------------------------------------------
+                // JOB 2: COMPETITOR PRICE INTELLIGENCE
+                // -------------------------------------------------
+                await RunCompetitorPriceCollectionCycleAsync(stoppingToken);
+
+                _logger.LogInformation(
+                   "Competitor Intelligence collection cycle completed.");
+
+
             }
             catch (OperationCanceledException)
                 when (stoppingToken.IsCancellationRequested)
@@ -280,6 +293,198 @@ public class Worker : BackgroundService
                     "Collection failed for {Company}: {Url}",
                     source.CompanyName,
                     source.Url);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Processes eligible competitor websites and extracts prices
+    /// for their registered products.
+    ///
+    /// Each website is processed independently. Every product extraction
+    /// attempt is recorded, and successful extractions are saved as
+    /// historical price observations.
+    /// </summary>
+    private async Task RunCompetitorPriceCollectionCycleAsync(
+        CancellationToken stoppingToken)
+    {
+        // Reuse the existing worker collection interval.
+        int intervalMinutes = _configuration.GetValue<int?>(
+            "Worker:CollectionIntervalMinutes") ?? 360;
+
+        DateTime eligibilityCutoff =
+            DateTime.UtcNow.AddMinutes(-intervalMinutes);
+
+        // Create a scope for retrieving eligible competitor websites.
+        using var scope = _scopeFactory.CreateScope();
+
+        var dbContext = scope.ServiceProvider
+            .GetRequiredService<SocialWebIntelligenceDbContext>();
+
+        // Select active competitor websites that:
+        // 1. Belong to active competitors.
+        // 2. Have registered products.
+        // 3. Have no collection attempt within the configured interval.
+        //
+        // Collection attempts are recorded per product, but scheduling
+        // is performed at the competitor website level.
+        var websites = await dbContext.CompetitorWebsites
+            .AsNoTracking()
+            .Where(website =>
+                website.IsActive &&
+                website.Competitor != null &&
+                website.Competitor.IsActive &&
+                dbContext.CompetitorProducts.Any(product =>
+                    product.CompetitorWebsiteId == website.Id) &&
+                !dbContext.WebsiteCollectionAttempts.Any(attempt =>
+                    attempt.CompetitorWebsiteId == website.Id &&
+                    attempt.CollectedAt > eligibilityCutoff))
+            .OrderBy(website => website.LastCollectedAt)
+            .Select(website => new
+            {
+                website.Id,
+                website.WebsiteName,
+                website.Url,
+                ClientId = website.Competitor!.ClientId
+            })
+            .ToListAsync(stoppingToken);
+
+        _logger.LogInformation(
+            "Found {Count} eligible competitor websites.",
+            websites.Count);
+
+        // Process each competitor website independently.
+        foreach (var website in websites)
+        {
+            stoppingToken.ThrowIfCancellationRequested();
+
+            try
+            {
+                // Each website receives its own service scope and DbContext.
+                using var websiteScope = _scopeFactory.CreateScope();
+
+                var websiteDb = websiteScope.ServiceProvider
+                    .GetRequiredService<SocialWebIntelligenceDbContext>();
+
+                var productExtractor = websiteScope.ServiceProvider
+                    .GetRequiredService<HtmlProductExtractor>();
+
+                var persistenceService = websiteScope.ServiceProvider
+                    .GetRequiredService<CompetitorPricePersistenceService>();
+
+                var attemptService = websiteScope.ServiceProvider
+                    .GetRequiredService<WebsiteCollectionAttemptService>();
+
+                // Retrieve all registered products for this website.
+                var products = await websiteDb.CompetitorProducts
+                    .AsNoTracking()
+                    .Where(product =>
+                        product.CompetitorWebsiteId == website.Id)
+                    .Select(product => new
+                    {
+                        product.Id,
+                        product.ProductName,
+                        product.ProductUrl
+                    })
+                    .ToListAsync(stoppingToken);
+
+                _logger.LogInformation(
+                    "Starting price collection for {Website}. Products: {Count}",
+                    website.WebsiteName,
+                    products.Count);
+
+                // Process each product separately.
+                foreach (var product in products)
+                {
+                    stoppingToken.ThrowIfCancellationRequested();
+
+                    try
+                    {
+                        // STEP 1: EXTRACT PRODUCT INFORMATION
+                        var extraction = await productExtractor.ExtractAsync(
+                            product.ProductUrl,
+                            stoppingToken);
+
+                        // STEP 2: RECORD COLLECTION ATTEMPT
+                        string? failureReason = extraction.FailureReason;
+
+                        // A price without a currency cannot safely be persisted.
+                        if (extraction.IsSuccessful &&
+                            string.IsNullOrWhiteSpace(extraction.Currency))
+                        {
+                            failureReason =
+                                "Product price was extracted, but currency could not be identified.";
+                        }
+
+                        await attemptService.RecordAttemptAsync(
+                            competitorWebsiteId: website.Id,
+                            collectionMethod: "HttpClient",
+                            statusCode: extraction.HttpStatusCode,
+                            finalUrl: extraction.FinalUrl,
+                            accessibilityStatus:
+                                extraction.AccessibilityStatus ?? "Unknown",
+                            failureReason: failureReason,
+                            responseTimeMs: extraction.ResponseTimeMs,
+                            cancellationToken: stoppingToken);
+
+                        // STEP 3: VALIDATE EXTRACTION
+                        if (!extraction.IsSuccessful ||
+                            string.IsNullOrWhiteSpace(extraction.Currency))
+                        {
+                            _logger.LogWarning(
+                                "Price extraction unsuccessful for {Product}. Reason: {Reason}",
+                                product.ProductName,
+                                failureReason);
+
+                            continue;
+                        }
+
+                        // STEP 4: PERSIST PRODUCT AND PRICE HISTORY
+                        //
+                        // Use the actual owner ClientId from the website,
+                        // rather than relying on an interactive logged-in user.
+                        int savedProductId =
+                            await persistenceService.SaveSuccessfulExtractionAsync(
+                                website.ClientId,
+                                website.Id,
+                                product.ProductUrl,
+                                extraction,
+                                stoppingToken);
+
+                        _logger.LogInformation(
+                            "Price collection successful. Product: {Product}, Product ID: {ProductId}",
+                            product.ProductName,
+                            savedProductId);
+                    }
+                    catch (OperationCanceledException)
+                        when (stoppingToken.IsCancellationRequested)
+                    {
+                        throw;
+                    }
+                    catch (Exception ex)
+                    {
+                        // A failure for one product must not prevent
+                        // other registered products from being processed.
+                        _logger.LogError(
+                            ex,
+                            "Price collection failed for product {Product}: {Url}",
+                            product.ProductName,
+                            product.ProductUrl);
+                    }
+                }
+            }
+            catch (OperationCanceledException)
+                when (stoppingToken.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (Exception ex)
+            {
+                // Continue processing other competitor websites.
+                _logger.LogError(
+                    ex,
+                    "Competitor price collection failed for website {Website}.",
+                    website.WebsiteName);
             }
         }
     }
