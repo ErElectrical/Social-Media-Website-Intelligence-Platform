@@ -82,7 +82,11 @@ public class WorkerExecutionTests
             var handler = new FakeHttpMessageHandler(productHtml);
             var httpClient = new HttpClient(handler);
 
-            return new HttpClientWebsiteContentProvider(httpClient);
+            var logger = LoggerFactory
+           .Create(builder => { })
+           .CreateLogger<HttpClientWebsiteContentProvider>();
+
+            return new HttpClientWebsiteContentProvider(httpClient,logger);
         });
 
         // Register the actual production services used by Worker.cs.

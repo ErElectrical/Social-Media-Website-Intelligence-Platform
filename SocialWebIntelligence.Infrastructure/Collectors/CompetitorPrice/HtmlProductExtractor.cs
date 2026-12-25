@@ -21,19 +21,25 @@ namespace SocialWebIntelligence.Infrastructure.Collectors.CompetitorPrice;
 /// </summary>
 public sealed class HtmlProductExtractor
 {
-    private readonly HttpClientWebsiteContentProvider _httpProvider;
+    //private readonly HttpClientWebsiteContentProvider _httpProviderhybrid;
     private readonly ILogger<HtmlProductExtractor> _logger;
+
+    // Use the acquisition abstraction so product collection can use
+    // either static HTTP HTML or the permitted Playwright fallback.
+    private readonly IWebsiteContentProvider _httpProvider;
 
     /// <summary>
     /// Initializes the extractor with the existing HTTP content provider
     /// and a logger for recording extraction activity.
     /// </summary>
     public HtmlProductExtractor(
-        HttpClientWebsiteContentProvider httpProvider,
+         IWebsiteContentProvider httpProvider,
+        //HttpClientWebsiteContentProvider httpProviderhybrid,
         ILogger<HtmlProductExtractor> logger)
     {
         _httpProvider = httpProvider;
         _logger = logger;
+        //_httpProviderhybrid = httpProviderhybrid;
     }
 
     /// <summary>

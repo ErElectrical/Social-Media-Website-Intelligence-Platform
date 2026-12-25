@@ -1,4 +1,5 @@
 ﻿
+using Microsoft.Extensions.Logging;
 using System;
 using System.Net.Http;
 using System.Threading;
@@ -10,10 +11,17 @@ namespace SocialWebIntelligence.Infrastructure.Collectors.Websites
         : IWebsiteContentProvider
     {
         private readonly HttpClient _httpClient;
+        private readonly ILogger<HttpClientWebsiteContentProvider> _logger;
 
-        public HttpClientWebsiteContentProvider(HttpClient httpClient)
+        /// <summary>
+        /// Initializes the provider with a managed HTTP client and logger.
+        /// </summary>
+        public HttpClientWebsiteContentProvider(
+            HttpClient httpClient,
+            ILogger<HttpClientWebsiteContentProvider> logger)
         {
             _httpClient = httpClient;
+            _logger = logger;
         }
 
         public async Task<WebsitePageContent> GetPageAsync(
@@ -40,40 +48,72 @@ namespace SocialWebIntelligence.Infrastructure.Collectors.Websites
             // This helps identify whether the restriction comes from a CDN,
             // reverse proxy, authentication layer or the target application.
             // Inspect unsuccessful responses before reporting an extraction failure.
+            //if (!response.IsSuccessStatusCode)
+            //{
+            //    // Capture a limited response preview instead of loading the entire
+            //    // error response into memory.
+            //    var errorBody = await ReadResponsePreviewAsync(
+            //        response.Content,
+            //        1000,
+            //        cancellationToken);
+
+            //    Console.WriteLine("========== WEBSITE RESPONSE ==========");
+            //    Console.WriteLine($"Status: {(int)response.StatusCode}");
+            //    Console.WriteLine($"Reason: {response.ReasonPhrase}");
+            //    Console.WriteLine($"Requested URL: {uri}");
+            //    Console.WriteLine(
+            //        $"Final URL: {response.RequestMessage?.RequestUri}");
+
+            //    // Log general HTTP response headers.
+            //    foreach (var header in response.Headers)
+            //    {
+            //        Console.WriteLine(
+            //            $"{header.Key}: {string.Join(", ", header.Value)}");
+            //    }
+
+            //    // Log content-specific headers separately.
+            //    foreach (var header in response.Content.Headers)
+            //    {
+            //        Console.WriteLine(
+            //            $"{header.Key}: {string.Join(", ", header.Value)}");
+            //    }
+
+            //    Console.WriteLine("Response body preview:");
+            //    Console.WriteLine(errorBody);
+
+            //    Console.WriteLine("======================================");
+
+            //    throw new HttpRequestException(
+            //        $"Website returned HTTP {(int)response.StatusCode}.",
+            //        null,
+            //        response.StatusCode);
+            //}
+
             if (!response.IsSuccessStatusCode)
             {
-                // Capture a limited response preview instead of loading the entire
-                // error response into memory.
-                var errorBody = await ReadResponsePreviewAsync(
-                    response.Content,
-                    1000,
-                    cancellationToken);
+                // Record useful HTTP diagnostics without logging complete URLs,
+                // cookies, authorization headers or potentially sensitive page content.
+                var requestedHost = uri.Host;
 
-                Console.WriteLine("========== WEBSITE RESPONSE ==========");
-                Console.WriteLine($"Status: {(int)response.StatusCode}");
-                Console.WriteLine($"Reason: {response.ReasonPhrase}");
-                Console.WriteLine($"Requested URL: {uri}");
-                Console.WriteLine(
-                    $"Final URL: {response.RequestMessage?.RequestUri}");
+                var finalHost = response.RequestMessage?.RequestUri?.Host
+                                ?? requestedHost;
 
-                // Log general HTTP response headers.
-                foreach (var header in response.Headers)
-                {
-                    Console.WriteLine(
-                        $"{header.Key}: {string.Join(", ", header.Value)}");
-                }
+                var contentType = response.Content.Headers.ContentType?.MediaType;
 
-                // Log content-specific headers separately.
-                foreach (var header in response.Content.Headers)
-                {
-                    Console.WriteLine(
-                        $"{header.Key}: {string.Join(", ", header.Value)}");
-                }
+                var retryAfter = response.Headers.RetryAfter?.Delta?.ToString()
+                                 ?? response.Headers.RetryAfter?.Date?.ToString("O")
+                                 ?? "Not provided";
 
-                Console.WriteLine("Response body preview:");
-                Console.WriteLine(errorBody);
-
-                Console.WriteLine("======================================");
+                _logger.LogWarning(
+                    "Website returned HTTP {StatusCode} ({Reason}). " +
+                    "Requested host: {RequestedHost}. Final host: {FinalHost}. " +
+                    "Content type: {ContentType}. Retry-After: {RetryAfter}.",
+                    (int)response.StatusCode,
+                    response.ReasonPhrase,
+                    requestedHost,
+                    finalHost,
+                    contentType,
+                    retryAfter);
 
                 throw new HttpRequestException(
                     $"Website returned HTTP {(int)response.StatusCode}.",

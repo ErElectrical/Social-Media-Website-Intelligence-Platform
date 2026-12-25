@@ -1,7 +1,8 @@
 ﻿
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using SocialWebIntelligence.Infrastructure.Collectors.Websites;
 using SocialWebIntelligence.Infrastructure.Collectors.WebSites;
-using Microsoft.Extensions.Logging.Abstractions;
 using System.Text.Json;
 using Xunit;
 using Xunit.Abstractions;
@@ -30,9 +31,14 @@ public class WebsiteLiveCollectionTests
         httpClient.DefaultRequestHeaders.UserAgent.ParseAdd(
             "SocialWebIntelligence/1.0");
 
+
+        var logger = LoggerFactory
+           .Create(builder => { })
+           .CreateLogger<HttpClientWebsiteContentProvider>();
+
         // Create the HTTP content provider.
         var httpProvider = new HttpClientWebsiteContentProvider(
-            httpClient);
+            httpClient, logger);
 
         // Create the Playwright content provider.
         var playwrightProvider = new PlaywrightWebsiteContentProvider();

@@ -22,12 +22,20 @@ public class HtmlProductExtractorTests
     /// This lets us test extraction logic without making real
     /// network requests.
     /// </summary>
+    /// <summary>
+    /// Creates an extractor using a fake implementation of the
+    /// website content abstraction.
+    ///
+    /// This isolates product parsing tests from HTTP and Playwright.
+    /// </summary>
     private static HtmlProductExtractor CreateExtractor(string html)
     {
-        var handler = new FakeHttpMessageHandler(html);
-        var httpClient = new HttpClient(handler);
-
-        var provider = new HttpClientWebsiteContentProvider(httpClient);
+        // Supply predefined HTML without making a network request.
+        var provider = new FakeWebsiteContentProvider(
+            new WebsitePageContent(
+                html,
+                200,
+                "https://example.com/test-product"));
 
         var logger = LoggerFactory
             .Create(builder => { })
@@ -265,28 +273,32 @@ public class HtmlProductExtractorTests
     /// Simulates an HTTP server by returning predefined HTML.
     /// The handler never accesses the internet.
     /// </summary>
-    private sealed class FakeHttpMessageHandler : HttpMessageHandler
+    /// <summary>
+    /// Provides predefined website content for unit tests.
+    ///
+    /// This avoids real HTTP requests and browser initialization,
+    /// allowing tests to focus exclusively on product extraction.
+    /// </summary>
+    private sealed class FakeWebsiteContentProvider
+        : IWebsiteContentProvider
     {
-        private readonly string _html;
+        private readonly WebsitePageContent _content;
 
-        public FakeHttpMessageHandler(string html)
+        public FakeWebsiteContentProvider(WebsitePageContent content)
         {
-            _html = html;
+            _content = content;
         }
 
-        protected override Task<HttpResponseMessage> SendAsync(
-            HttpRequestMessage request,
-            CancellationToken cancellationToken)
+        /// <summary>
+        /// Returns predefined HTML regardless of the requested URL.
+        /// </summary>
+        public Task<WebsitePageContent> GetPageAsync(
+            string url,
+            CancellationToken cancellationToken = default)
         {
-            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
-            {
-                Content = new StringContent(
-                    _html,
-                    Encoding.UTF8,
-                    "text/html"),
+            cancellationToken.ThrowIfCancellationRequested();
 
-                RequestMessage = request
-            });
+            return Task.FromResult(_content);
         }
     }
 }

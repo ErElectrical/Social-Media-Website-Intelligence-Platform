@@ -1,7 +1,8 @@
 ﻿
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using SocialWebIntelligence.Infrastructure.Collectors.Websites;
 using SocialWebIntelligence.Infrastructure.Collectors.WebSites;
-using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
 
 namespace SocialWebIntelligence.Tests;
@@ -54,8 +55,14 @@ public class WebsiteContactCollectionServiceTests
         // Hybrid provider is required by the current service constructor.
         // It is not expected to invoke Playwright in this test because
         // the fake provider already returns the contact information.
+
+        var logger = LoggerFactory
+           .Create(builder => { })
+           .CreateLogger<HttpClientWebsiteContentProvider>();
+
+
         var httpProvider = new HttpClientWebsiteContentProvider(
-            new HttpClient());
+            new HttpClient(),logger);
 
         var playwrightProvider = new PlaywrightWebsiteContentProvider();
 
@@ -118,8 +125,12 @@ public class WebsiteContactCollectionServiceTests
 
         var extractor = new ContactInformationExtractor();
 
+        var logger = LoggerFactory
+           .Create(builder => { })
+           .CreateLogger<HttpClientWebsiteContentProvider>();
+
         var httpProvider = new HttpClientWebsiteContentProvider(
-            new HttpClient());
+            new HttpClient(), logger);
 
         var playwrightProvider = new PlaywrightWebsiteContentProvider();
 

@@ -33,18 +33,22 @@ public class CromaLiveExtractionTests
         // Identify our application when requesting the product page.
         httpClient.DefaultRequestHeaders.UserAgent.ParseAdd(
             "SocialWebIntelligence/1.0");
+        var logger = LoggerFactory
+           .Create(builder => { })
+           .CreateLogger<HttpClientWebsiteContentProvider>();
+
 
         var httpProvider =
-            new HttpClientWebsiteContentProvider(httpClient);
+            new HttpClientWebsiteContentProvider(httpClient,logger);
 
         // Create a logger without requiring an additional logging provider.
         using var loggerFactory = LoggerFactory.Create(builder => { });
 
-        var logger = loggerFactory.CreateLogger<HtmlProductExtractor>();
+        var loggerprod = loggerFactory.CreateLogger<HtmlProductExtractor>();
 
         var extractor = new HtmlProductExtractor(
             httpProvider,
-            logger);
+            loggerprod);
 
         const string productUrl =
             "https://www.croma.com/vivo-t5x-5g-8gb-ram-128gb-cyber-green-/p/322101";
