@@ -30,6 +30,18 @@ public class CompetitorProductItemViewModel
     public string ProductUrl { get; set; } = string.Empty;
 
     public decimal? LatestSellingPrice { get; set; }
+
+    
+    public decimal? PreviousSellingPrice { get; set; }
+
+
+    public decimal? PriceChangeAmount { get; set; }
+
+    
+    public decimal? PriceChangePercentage { get; set; }
+
+
+    public string? PriceChangeType { get; set; }
     public string? Currency { get; set; }
     public string? Availability { get; set; }
     public DateTime? LastCollectedAt { get; set; }

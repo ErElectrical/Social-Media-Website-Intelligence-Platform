@@ -57,6 +57,10 @@
                             <th>SKU</th>
                             <th>Model</th>
                             <th>Latest Price</th>
+                            <th>Previous Price</th>
+                            <th>Price Change</th>
+                            <th>Change %</th>
+                            <th>Status</th>
                             <th>Availability</th>
                             <th>Last Collected</th>
                             <th>Product Page</th>
@@ -66,7 +70,15 @@
                         @foreach (var product in Model.Products)
                         {
                             <tr>
-                                <td class="fw-semibold">@product.ProductName</td>
+                                @* <td class="fw-semibold">@product.ProductName</td> *@
+
+                                <td>
+                                    <a asp-action="ProductHistory"
+                                       asp-route-productId="@product.Id"
+                                       class="text-decoration-none fw-semibold">
+                                        @product.ProductName
+                                    </a>
+                                </td>
                                 <td>@product.Brand</td>
                                 <td>@product.SKU</td>
                                 <td>@product.Model</td>
@@ -79,21 +91,91 @@
                                     {
                                         <span class="text-muted">Not collected</span>
                                     }
-                            </td>
-                            <td>@(product.Availability ?? "Unknown")</td>
-                            <td>
-                                @(product.LastCollectedAt?.ToLocalTime()
-                                                            .ToString("dd MMM yyyy HH:mm") ?? "—")
-                        </td>
-                        <td>
-                            <a href="@product.ProductUrl"
-                               target="_blank"
-                               rel="noopener noreferrer">
-                                Visit
-                            </a>
-                        </td>
-                    </tr>
-                                        }
+                                </td>
+
+                                <td>
+                                    @if (product.PreviousSellingPrice.HasValue)
+                                    {
+                                        @($"{product.Currency} {product.PreviousSellingPrice:N2}")
+                                    }
+                                    else
+                                    {
+                                        <span class="text-muted">—</span>
+                                    }
+                                </td>
+
+                                <td>
+                                    @if (product.PriceChangeAmount.HasValue)
+                                    {
+                                        var amount = product.PriceChangeAmount.Value;
+
+                                        <span class="@(amount > 0 ? "text-danger" : amount < 0 ? "text-success" : "text-muted")">
+                                            @(amount > 0 ? "+" : "")@($"{amount:N2}")
+                                        </span>
+                                    }
+                                    else
+                                    {
+                                        <span class="text-muted">—</span>
+                                    }
+                                </td>
+
+                                <td>
+                                    @if (product.PriceChangePercentage.HasValue)
+                                    {
+                                        var percentage = product.PriceChangePercentage.Value;
+
+                                        <span class="@(percentage > 0 ? "text-danger" : percentage < 0 ? "text-success" : "text-muted")">
+                                            @(percentage > 0 ? "+" : "")@($"{percentage:N4}%")
+                                        </span>
+                                    }
+                                    else
+                                    {
+                                        <span class="text-muted">—</span>
+                                    }
+                                </td>
+
+                                <td>
+                                    @switch (product.PriceChangeType)
+                                    {
+                                        case "Increased":
+                                            <span class="badge bg-danger">Increased</span>
+                                            break;
+
+                                        case "Decreased":
+                                            <span class="badge bg-success">Decreased</span>
+                                            break;
+
+                                        case "Unchanged":
+                                            <span class="badge bg-secondary">Unchanged</span>
+                                            break;
+
+                                        case "CurrencyChanged":
+                                            <span class="badge bg-warning text-dark">Currency Changed</span>
+                                            break;
+
+                                        case "Initial":
+                                            <span class="badge bg-info text-dark">Initial</span>
+                                            break;
+
+                                        default:
+                                            <span class="badge bg-secondary">Not available</span>
+                                            break;
+                                    }
+                                </td>
+                                <td>@(product.Availability ?? "Unknown")</td>
+                                <td>
+                                    @(product.LastCollectedAt?.ToLocalTime()
+                                                                .ToString("dd MMM yyyy HH:mm") ?? "—")
+                                </td>
+                                <td>
+                                    <a href="@product.ProductUrl"
+                                       target="_blank"
+                                       rel="noopener noreferrer">
+                                        Visit
+                                    </a>
+                                </td>
+                            </tr>
+                          }
                     </tbody>
                 </table>
             </div>

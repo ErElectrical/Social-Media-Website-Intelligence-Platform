@@ -1,0 +1,393 @@
+﻿@model SocialWebIntelligence.Web.ViewModels.CompetitorPrice.CompetitorProductHistoryViewModel
+
+@{
+    ViewData["Title"] = "Product Price History";
+}
+
+<div class="container-fluid">
+
+    <!-- Page heading and navigation -->
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <div>
+            <h2>@Model.ProductName</h2>
+            <p class="text-muted mb-0">
+                @Model.CompetitorName / @Model.WebsiteName
+            </p>
+        </div>
+
+        <div>
+            <a asp-action="Products"
+               asp-route-websiteId="@Model.WebsiteId"
+               class="btn btn-outline-secondary">
+                Back to Products
+            </a>
+
+            <a href="@Model.ProductUrl"
+               target="_blank"
+               rel="noopener noreferrer"
+               class="btn btn-primary">
+                Visit Product Page
+            </a>
+        </div>
+    </div>
+
+    <!-- Product information -->
+    <div class="card mb-4">
+        <div class="card-header">
+            Product Information
+        </div>
+
+        <div class="card-body">
+            <div class="row">
+                <div class="col-md-3 mb-3">
+                    <strong>Brand</strong>
+                    <div>@(Model.Brand ?? "—")</div>
+                </div>
+
+                <div class="col-md-3 mb-3">
+                    <strong>Model</strong>
+                    <div>@(Model.Model ?? "—")</div>
+                </div>
+
+                <div class="col-md-3 mb-3">
+                    <strong>SKU</strong>
+                    <div>@(Model.SKU ?? "—")</div>
+                </div>
+
+                <div class="col-md-3 mb-3">
+                    <strong>Total Observations</strong>
+                    <div>@Model.History.Count</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Latest price summary -->
+    <div class="row mb-4">
+
+        <div class="col-md-4 mb-3">
+            <div class="card h-100">
+                <div class="card-body">
+                    <div class="text-muted">Latest Selling Price</div>
+
+                    <h3 class="mt-2">
+                        @if (Model.LatestSellingPrice.HasValue)
+                        {
+                            @($"{Model.Currency} {Model.LatestSellingPrice:N2}")
+                        }
+                        else
+                        {
+                            <span>Not available</span>
+                        }
+                    </h3>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-md-4 mb-3">
+            <div class="card h-100">
+                <div class="card-body">
+                    <div class="text-muted">First Recorded Price</div>
+
+                    <h3 class="mt-2">
+                        @if (Model.History.LastOrDefault()?.SellingPrice is decimal firstPrice)
+                        {
+                            @($"{Model.History.Last().Currency} {firstPrice:N2}")
+                        }
+                        else
+                        {
+                            <span>Not available</span>
+                        }
+                    </h3>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-md-4 mb-3">
+            <div class="card h-100">
+                <div class="card-body">
+                    <div class="text-muted">Latest Price Change</div>
+
+                    <h3 class="mt-2">
+                        @if (Model.History.FirstOrDefault()?.PriceChangePercentage is decimal change)
+                        {
+                            <span class="@(change > 0 ? "text-danger" : change < 0 ? "text-success" : "text-muted")">
+                                @(change > 0 ? "+" : "")@($"{change:N4}%")
+                            </span>
+                        }
+                        else
+                        {
+                            <span>—</span>
+                        }
+                    </h3>
+                </div>
+            </div>
+        </div>
+
+    </div>
+
+    <!-- Price history table -->
+    <div class="card">
+
+        <div class="card-header d-flex justify-content-between align-items-center">
+            <h5 class="mb-0">Price Change History</h5>
+            <span class="text-muted">
+                @Model.History.Count records
+            </span>
+        </div>
+
+        <div class="card-body">
+
+            @if (!Model.History.Any())
+            {
+                <div class="alert alert-info mb-0">
+                    No price observations have been recorded for this product yet.
+                </div>
+            }
+            else
+            {
+                <div class="table-responsive">
+
+                    <table class="table table-hover table-bordered align-middle">
+
+                        <thead class="table-light">
+                            <tr>
+                                <th>Collected At</th>
+                                <th>Regular Price</th>
+                                <th>Selling Price</th>
+                                <th>Previous Price</th>
+                                <th>Price Change</th>
+                                <th>Change %</th>
+                                <th>Status</th>
+                                <th>Availability</th>
+                                <th>Method</th>
+                            </tr>
+                        </thead>
+
+                        <tbody>
+
+                            @foreach (var item in Model.History)
+                            {
+                                <tr>
+                                    <td>
+                                        @item.CollectedAt.ToLocalTime().ToString("dd MMM yyyy HH:mm")
+                                    </td>
+
+                                    <td>
+                                        @(item.RegularPrice.HasValue
+                                                                        ? $"{item.Currency} {item.RegularPrice:N2}"
+                                                                        : "—")
+                                                                          </td>
+
+                                    <td>
+                                        @(item.SellingPrice.HasValue
+                                                                        ? $"{item.Currency} {item.SellingPrice:N2}"
+                                                                        : "—")
+                                                                          </td>
+
+                                    <td>
+                                        @(item.PreviousSellingPrice.HasValue
+                                                                        ? $"{item.Currency} {item.PreviousSellingPrice:N2}"
+                                                                        : "—")
+                            </td>
+
+                                    <td>
+                                @if (item.PriceChangeAmount.HasValue)
+                                        {
+                                            var amount = item.PriceChangeAmount.Value;
+
+                                            <span class="@(amount > 0 ? "text-danger" : amount < 0 ? "text-success" : "text-muted")">
+                                                @(amount > 0 ? "+" : "")@amount.ToString("N2")
+                                            </span>
+                                        }
+                                        else
+                                        {
+                                            <span>—</span>
+                                        }
+                                    </td>
+
+                                    <td>
+                                        @if (item.PriceChangePercentage.HasValue)
+                                        {
+                                            var percentage = item.PriceChangePercentage.Value;
+
+                                            <span class="@(percentage > 0 ? "text-danger" : percentage < 0 ? "text-success" : "text-muted")">
+                                                @(percentage > 0 ? "+" : "")@percentage.ToString("N4")%
+                                            </span>
+                                        }
+                                        else
+                                        {
+                                            <span>—</span>
+                                        }
+                                    </td>
+
+                                    <td>
+                                        @switch (item.PriceChangeType)
+                                        {
+                                            case "Initial":
+                                                <span class="badge bg-info text-dark">Initial</span>
+                                                break;
+
+                                            case "Increased":
+                                                <span class="badge bg-danger">Increased</span>
+                                                break;
+
+                                            case "Decreased":
+                                                <span class="badge bg-success">Decreased</span>
+                                                break;
+
+                                            case "Unchanged":
+                                                <span class="badge bg-secondary">Unchanged</span>
+                                                break;
+
+                                            case "CurrencyChanged":
+                                                <span class="badge bg-warning text-dark">Currency Changed</span>
+                                                break;
+
+                                            default:
+                                                <span class="badge bg-secondary">N/A</span>
+                                                break;
+                                        }
+                                    </td>
+
+                                    <td>@(item.Availability ?? "—")</td>
+
+                                    <td>@(item.ExtractionMethod ?? "—")</td>
+                                </tr>
+                            }
+
+                        </tbody>
+
+                    </table>
+
+                </div>
+            }
+
+        </div>
+    </div>
+
+
+
+    <!-- Historical price trend chart -->
+    <div class="card mb-4">
+        <div class="card-header">
+            <h5 class="mb-0">Selling Price Trend</h5>
+        </div>
+
+        <div class="card-body">
+            @if (Model.History.Count > 0)
+            {
+                <div style="position: relative; height: 350px;">
+                    <canvas id="priceHistoryChart"></canvas>
+                </div>
+            }
+            else
+            {
+                <div class="text-muted">
+                    No price data available to display.
+                </div>
+            }
+        </div>
+    </div>
+
+
+</div>
+
+
+@section Scripts {
+    <script src="~/lib/chart.js/chart.umd.min.js"></script>
+
+    <script>
+        // Read historical observations from the server-rendered ViewModel.
+        // Reverse the newest-first collection so the chart moves forward in time.
+        const priceHistory = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(
+                    Model.History
+                            .Where(x => x.SellingPrice.HasValue)
+                            .OrderBy(x => x.CollectedAt)
+                            .ThenBy(x => x.Id)
+                            .Select(x => new
+                            {
+                                    Date = x.CollectedAt.ToLocalTime().ToString("dd MMM yyyy HH:mm"),
+                                    Price = x.SellingPrice,
+                                    Currency = x.Currency
+                            })
+            ));
+
+    const chartCanvas = document.getElementById('priceHistoryChart');
+
+        if (chartCanvas && priceHistory.length > 0) {
+
+            const currency = priceHistory[priceHistory.length - 1].Currency || '';
+
+            new Chart(chartCanvas, {
+                type: 'line',
+
+                data: {
+                    labels: priceHistory.map(item => item.Date),
+
+                    datasets: [{
+                        label: 'Selling Price',
+                        data: priceHistory.map(item => item.Price),
+                        borderWidth: 2,
+                        tension: 0.3,
+                        fill: false,
+                        pointRadius: 4,
+                        pointHoverRadius: 7
+                    }]
+                },
+
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+
+                    interaction: {
+                        intersect: false,
+                        mode: 'index'
+                    },
+
+                    plugins: {
+                        legend: {
+                            display: true
+                        },
+
+                        tooltip: {
+                            callbacks: {
+                                label: function (context) {
+                                    return 'Selling Price: ' +
+                                        currency + ' ' +
+                                        Number(context.parsed.y).toLocaleString('en-IN');
+                                }
+                            }
+                        }
+                    },
+
+                    scales: {
+                        x: {
+                            title: {
+                                display: true,
+                                text: 'Collection Date'
+                            }
+                        },
+
+                        y: {
+                            beginAtZero: false,
+
+                            title: {
+                                display: true,
+                                text: 'Selling Price (' + currency + ')'
+                            },
+
+                            ticks: {
+                                callback: function (value) {
+                                    return currency + ' ' +
+                                        Number(value).toLocaleString('en-IN');
+                                }
+                            }
+                        }
+                    }
+                }
+            });
+        }
+    </script>
+}
+

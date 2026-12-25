@@ -10,6 +10,8 @@ using SocialWebIntelligence.Infrastructure.Collectors.Websites;
 using SocialWebIntelligence.Infrastructure.Data;
 using SocialWebIntelligence.Infrastructure.Identity;
 using SocialWebIntelligence.Web.ViewModels.CompetitorPrice;
+using System.Collections.Generic;
+using System.Threading.Channels;
 
 namespace SocialWebIntelligence.Web.Controllers;
 
@@ -525,13 +527,77 @@ public class CompetitorPriceController : Controller
         // Load products and their price observations.
         // The latest observation is used only for display;
         // older observations remain stored in the database.
+        //var products = await _context.CompetitorProducts
+        //    .AsNoTracking()
+        //    .Where(x => x.CompetitorWebsiteId == websiteId)
+        //    .Include(x => x.PriceObservations)
+        //    .OrderBy(x => x.ProductName)
+        //    .ToListAsync();
+
+        //var model = new CompetitorProductListViewModel
+        //{
+        //    WebsiteId = website.Id,
+        //    WebsiteName = website.WebsiteName,
+        //    CompetitorName = website.Competitor!.CompanyName,
+        //    CompetitorId = website.CompetitorId,
+
+        //    Products = products.Select(product =>
+        //    {
+        //        var latestObservation = product.PriceObservations
+        //            .OrderByDescending(x => x.CollectedAt)
+        //            .FirstOrDefault();
+
+        //        return new CompetitorProductItemViewModel
+        //        {
+        //            Id = product.Id,
+
+        //            ProductName = product.ProductName,
+        //            SKU = product.SKU,
+        //            Brand = product.Brand,
+        //            Model = product.Model,
+        //            ProductUrl = product.ProductUrl,
+        //            LatestSellingPrice = latestObservation?.SellingPrice,
+        //            Currency = latestObservation?.Currency,
+        //            Availability = latestObservation?.Availability,
+        //            LastCollectedAt = latestObservation?.CollectedAt
+        //        };
+        //    }).ToList()
+        //};
+
+        // Load products with only their latest price observation.
+        // Historical observations remain in the database and are loaded
+        // separately when the user opens a product's price history.
         var products = await _context.CompetitorProducts
             .AsNoTracking()
             .Where(x => x.CompetitorWebsiteId == websiteId)
-            .Include(x => x.PriceObservations)
             .OrderBy(x => x.ProductName)
+            .Select(product => new
+            {
+                Product = product,
+
+                // Select only the latest observation for this product.
+                // Id provides a deterministic tie-breaker when collection
+                // timestamps are identical.
+                LatestObservation = product.PriceObservations
+                    .OrderByDescending(o => o.CollectedAt)
+                    .ThenByDescending(o => o.Id)
+                    .Select(o => new
+                    {
+                        o.SellingPrice,
+                        o.PreviousSellingPrice,
+                        o.PriceChangeAmount,
+                        o.PriceChangePercentage,
+                        o.PriceChangeType,
+                        o.Currency,
+                        o.Availability,
+                        o.CollectedAt
+                    })
+                    .FirstOrDefault()
+            })
             .ToListAsync();
 
+        // Build the listing ViewModel from the selected product information
+        // and its latest price observation.
         var model = new CompetitorProductListViewModel
         {
             WebsiteId = website.Id,
@@ -539,29 +605,26 @@ public class CompetitorPriceController : Controller
             CompetitorName = website.Competitor!.CompanyName,
             CompetitorId = website.CompetitorId,
 
-            Products = products.Select(product =>
+            Products = products.Select(item => new CompetitorProductItemViewModel
             {
-                var latestObservation = product.PriceObservations
-                    .OrderByDescending(x => x.CollectedAt)
-                    .FirstOrDefault();
+                Id = item.Product.Id,
+                ProductName = item.Product.ProductName,
+                SKU = item.Product.SKU,
+                Brand = item.Product.Brand,
+                Model = item.Product.Model,
+                ProductUrl = item.Product.ProductUrl,
 
-                return new CompetitorProductItemViewModel
-                {
-                    Id = product.Id,
-                    
-                    ProductName = product.ProductName,
-                    SKU = product.SKU,
-                    Brand = product.Brand,
-                    Model = product.Model,
-                    ProductUrl = product.ProductUrl,
-                    LatestSellingPrice = latestObservation?.SellingPrice,
-                    Currency = latestObservation?.Currency,
-                    Availability = latestObservation?.Availability,
-                    LastCollectedAt = latestObservation?.CollectedAt
-                };
+                LatestSellingPrice = item.LatestObservation?.SellingPrice,
+                PreviousSellingPrice = item.LatestObservation?.PreviousSellingPrice,
+                PriceChangeAmount = item.LatestObservation?.PriceChangeAmount,
+                PriceChangePercentage = item.LatestObservation?.PriceChangePercentage,
+                PriceChangeType = item.LatestObservation?.PriceChangeType,
+
+                Currency = item.LatestObservation?.Currency,
+                Availability = item.LatestObservation?.Availability,
+                LastCollectedAt = item.LatestObservation?.CollectedAt
             }).ToList()
         };
-
         ViewData["ModuleName"] = "Competitor Price Intelligence";
 
         return View(model);
@@ -571,6 +634,84 @@ public class CompetitorPriceController : Controller
     /// Displays the form for manually registering a product.
     /// Only administrators can add products.
     /// </summary>
+    /// 
+
+
+    /// <summary>
+    /// Displays the complete historical price observations for one product.
+    /// Access is restricted to the current user's client.
+    /// </summary>
+    [Authorize(Roles = "PlatformAdmin,ClientAdmin,ClientViewer")]
+    [HttpGet]
+    public async Task<IActionResult> ProductHistory(int productId)
+    {
+        // Find the product and its associated website.
+        var product = await _context.CompetitorProducts
+            .AsNoTracking()
+            .Include(x => x.CompetitorWebsite)
+            .FirstOrDefaultAsync(x => x.Id == productId);
+
+        if (product == null)
+            return NotFound();
+
+        // Reuse the existing tenant access check.
+        // This prevents users from viewing another client's product history.
+        var website = await GetAccessibleCompetitorWebsiteAsync(
+            product.CompetitorWebsiteId);
+
+        if (website == null)
+            return NotFound();
+
+        // Retrieve every recorded price observation, newest first.
+        // Id provides a deterministic order when timestamps are identical.
+        var observations = await _context.CompetitorPriceObservations
+            .AsNoTracking()
+            .Where(x => x.CompetitorProductId == productId)
+            .OrderByDescending(x => x.CollectedAt)
+            .ThenByDescending(x => x.Id)
+            .ToListAsync();
+
+        // Build the page model using the existing persisted observations.
+        var model = new CompetitorProductHistoryViewModel
+        {
+            ProductId = product.Id,
+            WebsiteId = website.Id,
+            CompetitorId = website.CompetitorId,
+
+            ProductName = product.ProductName,
+            SKU = product.SKU,
+            Brand = product.Brand,
+            Model = product.Model,
+            ProductUrl = product.ProductUrl,
+
+            WebsiteName = website.WebsiteName,
+            CompetitorName = website.Competitor!.CompanyName,
+
+            LatestSellingPrice = observations.FirstOrDefault()?.SellingPrice,
+            Currency = observations.FirstOrDefault()?.Currency,
+
+            History = observations.Select(observation =>
+                new CompetitorPriceHistoryItemViewModel
+                {
+                    Id = observation.Id,
+                    RegularPrice = observation.RegularPrice,
+                    SellingPrice = observation.SellingPrice,
+                    PreviousSellingPrice = observation.PreviousSellingPrice,
+                    PriceChangeAmount = observation.PriceChangeAmount,
+                    PriceChangePercentage = observation.PriceChangePercentage,
+                    PriceChangeType = observation.PriceChangeType,
+                    Currency = observation.Currency,
+                    Availability = observation.Availability,
+                    ExtractionMethod = observation.ExtractionMethod,
+                    CollectedAt = observation.CollectedAt
+                }).ToList()
+        };
+
+        ViewData["ModuleName"] = "Competitor Price Intelligence";
+
+        return View("ProductHistory", model);
+    }
+
     [Authorize(Roles = "PlatformAdmin,ClientAdmin")]
     [HttpGet]
     public async Task<IActionResult> AddProduct(int websiteId)
@@ -940,5 +1081,291 @@ public class CompetitorPriceController : Controller
                    "." + websiteHost,
                    StringComparison.OrdinalIgnoreCase);
     }
+
+
+
+    /// <summary>
+    /// Displays the Competitor Price Intelligence dashboard.
+    /// All dashboard data is restricted to the current tenant,
+    /// except for PlatformAdmin users who can view all clients.
+    /// The dashboard will use:
+    //- Last 30 days for price-change KPIs.
+    //- Last 14 days for the daily price-movement chart.
+    //- Latest 10 records for recent price changes and collection failures.
+    //- Tenant filtering through Competitor.ClientId, with the existing PlatformAdmin access pattern preserved.
+//    /// </summary>
+    [HttpGet]
+    public async Task<IActionResult> Dashboard()
+    {
+        ViewData["ModuleName"] = "Competitor Price Intelligence";
+
+        // Identify the currently authenticated user.
+        var user = await _userManager.GetUserAsync(User);
+
+        if (user == null)
+        {
+            return Challenge();
+        }
+
+        // Start with all competitors. Non-platform administrators
+        // are restricted to competitors owned by their ClientId.
+        var competitorsQuery = _context.Competitors
+            .AsNoTracking()
+            .AsQueryable();
+
+        if (!User.IsInRole("PlatformAdmin"))
+        {
+            competitorsQuery = competitorsQuery
+                .Where(c => c.ClientId == user.ClientId);
+        }
+
+        // All website-related queries use this tenant-scoped query
+        // so that website and collection data cannot cross tenants.
+        var websiteIdsQuery = _context.CompetitorWebsites
+            .AsNoTracking()
+            .Where(w => competitorsQuery.Any(c => c.Id == w.CompetitorId))
+            .Select(w => w.Id);
+
+        var productsQuery = _context.CompetitorProducts
+            .AsNoTracking()
+            .Where(p => websiteIdsQuery.Contains(p.CompetitorWebsiteId));
+
+        var observationsQuery = _context.CompetitorPriceObservations
+            .AsNoTracking()
+            .Where(o => productsQuery.Any(p => p.Id == o.CompetitorProductId));
+
+        var collectionAttemptsQuery = _context.WebsiteCollectionAttempts
+            .AsNoTracking()
+            .Where(a => websiteIdsQuery.Contains(a.CompetitorWebsiteId));
+
+        // The dashboard uses UTC boundaries because collection timestamps
+        // are stored in UTC throughout the application.
+        var now = DateTime.UtcNow;
+        var thirtyDaysAgo = now.AddDays(-30);
+        var fourteenDaysAgo = now.Date.AddDays(-13);
+
+        var model = new CompetitorPriceDashboardViewModel();
+
+        // ---------------------------------------------------------
+        // 1. Competitor, website and product statistics
+        // ---------------------------------------------------------
+
+        model.TotalCompetitors = await competitorsQuery.CountAsync();
+
+        model.ActiveCompetitors = await competitorsQuery
+            .CountAsync(c => c.IsActive);
+
+        model.TotalWebsites = await websiteIdsQuery.CountAsync();
+
+        model.ActiveWebsites = await _context.CompetitorWebsites
+            .AsNoTracking()
+            .Where(w => websiteIdsQuery.Contains(w.Id) && w.IsActive)
+            .CountAsync();
+
+        model.TotalProducts = await productsQuery.CountAsync();
+
+        // ---------------------------------------------------------
+        // 2. Price movement statistics for the last 30 days
+        // ---------------------------------------------------------
+
+        var recentObservationsQuery = observationsQuery
+            .Where(o => o.CollectedAt >= thirtyDaysAgo);
+
+        model.PriceIncreases = await recentObservationsQuery
+            .CountAsync(o => o.PriceChangeType == "Increased");
+
+        model.PriceDecreases = await recentObservationsQuery
+            .CountAsync(o => o.PriceChangeType == "Decreased");
+
+        // Currency changes are kept separate from actual price increases
+        // and decreases because the two currencies cannot be compared.
+        model.TotalPriceChanges =
+            model.PriceIncreases + model.PriceDecreases;
+
+        // ---------------------------------------------------------
+        // 3. Daily price movements for the last 14 days
+        // ---------------------------------------------------------
+
+        var dailyMovementData = await observationsQuery
+            .Where(o =>
+                o.CollectedAt >= fourteenDaysAgo &&
+                o.CollectedAt <= now &&
+                (o.PriceChangeType == "Increased" ||
+                 o.PriceChangeType == "Decreased" ||
+                 o.PriceChangeType == "Unchanged"))
+            .GroupBy(o => o.CollectedAt.Date)
+            .Select(g => new
+            {
+                Date = g.Key,
+
+                Increases = g.Count(o =>
+                    o.PriceChangeType == "Increased"),
+
+                Decreases = g.Count(o =>
+                    o.PriceChangeType == "Decreased"),
+
+                Unchanged = g.Count(o =>
+                    o.PriceChangeType == "Unchanged")
+            })
+            .ToListAsync();
+
+        // Include dates with zero activity so the chart has a continuous
+        // 14-day timeline instead of displaying only active dates.
+        var dailyMovementLookup = dailyMovementData
+            .ToDictionary(x => x.Date.Date);
+
+        for (var i = 0; i < 14; i++)
+        {
+            var date = fourteenDaysAgo.AddDays(i);
+
+            if (dailyMovementLookup.TryGetValue(date.Date, out var movement))
+            {
+                model.DailyPriceMovements.Add(
+                    new DailyPriceMovementViewModel
+                    {
+                        Date = date,
+                        Increases = movement.Increases,
+                        Decreases = movement.Decreases,
+                        Unchanged = movement.Unchanged
+                    });
+            }
+            else
+            {
+                model.DailyPriceMovements.Add(
+                    new DailyPriceMovementViewModel
+                    {
+                        Date = date,
+                        Increases = 0,
+                        Decreases = 0,
+                        Unchanged = 0
+                    });
+            }
+        }
+
+        // ---------------------------------------------------------
+        // 4. Latest price changes
+        // ---------------------------------------------------------
+
+        model.RecentPriceChanges = await observationsQuery
+            .Where(o =>
+                o.PriceChangeType == "Increased" ||
+                o.PriceChangeType == "Decreased" ||
+                o.PriceChangeType == "CurrencyChanged")
+            .OrderByDescending(o => o.CollectedAt)
+            .ThenByDescending(o => o.Id)
+            .Take(10)
+            .Select(o => new RecentPriceChangeViewModel
+            {
+                ProductId = o.CompetitorProductId,
+
+                ProductName = o.CompetitorProduct!.ProductName,
+
+                CompetitorName = o.CompetitorProduct!
+                    .CompetitorWebsite!.Competitor!.CompanyName,
+
+                PreviousSellingPrice = o.PreviousSellingPrice,
+                SellingPrice = o.SellingPrice,
+
+                PriceChangeAmount = o.PriceChangeAmount,
+                PriceChangePercentage = o.PriceChangePercentage,
+
+                Currency = o.Currency,
+                PriceChangeType = o.PriceChangeType,
+
+                CollectedAt = o.CollectedAt
+            })
+            .ToListAsync();
+
+        // ---------------------------------------------------------
+        // 5. Competitor comparison
+        // ---------------------------------------------------------
+
+        model.CompetitorSummaries = await competitorsQuery
+            .OrderBy(c => c.CompanyName)
+            .Select(c => new CompetitorDashboardSummaryViewModel
+            {
+                CompetitorId = c.Id,
+                CompetitorName = c.CompanyName,
+
+                WebsiteCount = _context.CompetitorWebsites
+                    .Count(w => w.CompetitorId == c.Id),
+
+                ProductCount = _context.CompetitorProducts
+                    .Count(p =>
+                        p.CompetitorWebsite != null &&
+                        p.CompetitorWebsite.CompetitorId == c.Id),
+
+                PriceIncreases = _context.CompetitorPriceObservations
+                    .Count(o =>
+                        o.CompetitorProduct != null &&
+                        o.CompetitorProduct.CompetitorWebsite != null &&
+                        o.CompetitorProduct.CompetitorWebsite.CompetitorId == c.Id &&
+                        o.CollectedAt >= thirtyDaysAgo &&
+                        o.PriceChangeType == "Increased"),
+
+                PriceDecreases = _context.CompetitorPriceObservations
+                    .Count(o =>
+                        o.CompetitorProduct != null &&
+                        o.CompetitorProduct.CompetitorWebsite != null &&
+                        o.CompetitorProduct.CompetitorWebsite.CompetitorId == c.Id &&
+                        o.CollectedAt >= thirtyDaysAgo &&
+                        o.PriceChangeType == "Decreased")
+            })
+            .ToListAsync();
+
+        // ---------------------------------------------------------
+        // 6. Website collection health
+        // ---------------------------------------------------------
+
+        model.TotalCollectionAttempts =
+            await collectionAttemptsQuery.CountAsync();
+
+        // AccessibilityStatus is the result classification recorded
+        // by the collection service. "Accessible" is the success value.
+        model.SuccessfulCollectionAttempts =
+            await collectionAttemptsQuery.CountAsync(
+                a => a.AccessibilityStatus == "Accessible");
+
+        model.FailedCollectionAttempts =
+            model.TotalCollectionAttempts -
+            model.SuccessfulCollectionAttempts;
+
+        // Avoid division by zero when no collection has been attempted.
+        if (model.TotalCollectionAttempts > 0)
+        {
+            model.CollectionSuccessRate = Math.Round(
+                (decimal)model.SuccessfulCollectionAttempts /
+                model.TotalCollectionAttempts * 100,
+                2);
+        }
+
+        // ---------------------------------------------------------
+        // 7. Latest collection failures
+        // ---------------------------------------------------------
+
+        model.RecentCollectionFailures = await collectionAttemptsQuery
+            .Where(a => a.AccessibilityStatus != "Accessible")
+            .OrderByDescending(a => a.CollectedAt)
+            .ThenByDescending(a => a.Id)
+            .Take(10)
+            .Select(a => new RecentCollectionFailureViewModel
+            {
+                CompetitorName = a.CompetitorWebsite!
+                    .Competitor!.CompanyName,
+
+                WebsiteName = a.CompetitorWebsite!.WebsiteName,
+
+                AccessibilityStatus = a.AccessibilityStatus,
+
+                StatusCode = a.StatusCode,
+                FailureReason = a.FailureReason,
+
+                CollectedAt = a.CollectedAt
+            })
+            .ToListAsync();
+
+        return View(model);
+    }
+
 
 }
