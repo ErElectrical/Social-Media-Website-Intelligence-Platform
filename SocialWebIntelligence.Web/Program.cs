@@ -137,8 +137,12 @@ builder.Services.AddHttpClient<HttpClientWebsiteContentProvider>(client =>
 {
     client.Timeout = TimeSpan.FromSeconds(30);
 
+    //client.DefaultRequestHeaders.UserAgent.ParseAdd(
+    //    "Mozilla/5.0");
+
+    // Identify the application rather than impersonating a browser.
     client.DefaultRequestHeaders.UserAgent.ParseAdd(
-        "Mozilla/5.0");
+        "SocialWebIntelligence/1.0");
 
     client.DefaultRequestHeaders.Accept.ParseAdd(
         "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8");
@@ -151,8 +155,8 @@ builder.Services.AddHttpClient<HttpClientWebsiteContentProvider>(client =>
     // Maintain cookies between requests, similar to requests.Session().
     return new HttpClientHandler
     {
-        UseCookies = true,
-        CookieContainer = new CookieContainer(),
+        UseCookies = false,
+        //CookieContainer = new CookieContainer(),
         AllowAutoRedirect = true
     };
 });
@@ -170,6 +174,10 @@ builder.Services.AddScoped<CompetitorPricePersistenceService>();
 
 //builder.Services.AddHttpClient<PlaywrightWebsiteContentProvider>();
 builder.Services.AddTransient<PlaywrightWebsiteContentProvider>();
+
+builder.Services.AddTransient<
+    IPlaywrightWebsiteContentProvider,
+    PlaywrightWebsiteContentProvider>();
 
 builder.Services.AddTransient<HybridWebsiteContentProvider>();
 

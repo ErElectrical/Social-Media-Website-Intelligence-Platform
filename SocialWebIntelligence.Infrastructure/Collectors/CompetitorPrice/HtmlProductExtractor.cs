@@ -21,205 +21,258 @@ namespace SocialWebIntelligence.Infrastructure.Collectors.CompetitorPrice;
 /// </summary>
 public sealed class HtmlProductExtractor
 {
-    //private readonly HttpClientWebsiteContentProvider _httpProviderhybrid;
+    ////private readonly HttpClientWebsiteContentProvider _httpProviderhybrid;
+    //private readonly ILogger<HtmlProductExtractor> _logger;
+
+    //// Use the acquisition abstraction so product collection can use
+    //// either static HTTP HTML or the permitted Playwright fallback.
+    //private readonly IWebsiteContentProvider _httpProvider;
+
     private readonly ILogger<HtmlProductExtractor> _logger;
 
-    // Use the acquisition abstraction so product collection can use
-    // either static HTTP HTML or the permitted Playwright fallback.
-    private readonly IWebsiteContentProvider _httpProvider;
+    // Retrieves the initial static HTML.
+    private readonly HttpClientWebsiteContentProvider _httpProvider;
+
+    // Retrieves browser-rendered HTML when static extraction is incomplete.
+    //private readonly PlaywrightWebsiteContentProvider _playwrightProvider;
+
+    // Retrieves browser-rendered HTML when static extraction is incomplete.
+    private readonly IPlaywrightWebsiteContentProvider _playwrightProvider;
 
     /// <summary>
     /// Initializes the extractor with the existing HTTP content provider
     /// and a logger for recording extraction activity.
     /// </summary>
+    //public HtmlProductExtractor(
+    //     IWebsiteContentProvider httpProvider,
+    //    //HttpClientWebsiteContentProvider httpProviderhybrid,
+    //    ILogger<HtmlProductExtractor> logger)
+    //{
+    //    _httpProvider = httpProvider;
+    //    _logger = logger;
+    //    //_httpProviderhybrid = httpProviderhybrid;
+    //}
+
+    /// <summary>
+    /// Initializes the extractor with separate HTTP and browser providers.
+    /// </summary>
     public HtmlProductExtractor(
-         IWebsiteContentProvider httpProvider,
-        //HttpClientWebsiteContentProvider httpProviderhybrid,
+        HttpClientWebsiteContentProvider httpProvider,
+        //PlaywrightWebsiteContentProvider playwrightProvider,
+        IPlaywrightWebsiteContentProvider playwrightProvider,
         ILogger<HtmlProductExtractor> logger)
     {
         _httpProvider = httpProvider;
+        _playwrightProvider = playwrightProvider;
         _logger = logger;
-        //_httpProviderhybrid = httpProviderhybrid;
     }
 
     /// <summary>
     /// Downloads a product page and extracts basic product information
     /// from commonly used HTML metadata.
     /// </summary>
+
+    /// <summary>
+    /// Coordinates product-page collection and extraction.
+    ///
+    /// The HTTP provider is always attempted first because downloading static
+    /// HTML is generally faster and consumes fewer resources than launching
+    /// a browser. Playwright is used only when the page is accessible but
+    /// the static HTML does not contain enough product information.
+    ///
+    /// Both static and browser-rendered HTML are processed by ExtractFromHtml()
+    /// so that product extraction logic remains in one place.
+    /// </summary>
     public async Task<ProductExtractionResult> ExtractAsync(
         string productUrl,
         CancellationToken cancellationToken = default)
     {
-
-        // Track the complete collection and extraction duration.
+        // Measure the complete operation, including any Playwright fallback.
         var stopwatch = Stopwatch.StartNew();
 
-        // Preserve response details so they are available even if parsing fails.
+        // Keep the initial HTTP response information for diagnostics.
         int? responseStatusCode = null;
         string? finalUrl = null;
         bool pageRetrieved = false;
+
         try
         {
+            cancellationToken.ThrowIfCancellationRequested();
 
-            
+            // ---------------------------------------------------------
+            // STEP 1: Retrieve the page using the lightweight HTTP client.
+            // ---------------------------------------------------------
 
-            // Download the original HTML without launching a browser.
+            // Static HTML is preferred because it avoids browser startup
+            // overhead and is sufficient for many product websites.
             var page = await _httpProvider.GetPageAsync(
                 productUrl,
                 cancellationToken);
 
-            // Preserve HTTP metadata before starting product extraction.
+            // Save the response metadata before attempting extraction.
             responseStatusCode = page.StatusCode;
             finalUrl = page.FinalUrl;
             pageRetrieved = true;
 
-            // Load the HTML into HtmlAgilityPack for parsing.
-            var document = new HtmlDocument();
-            document.LoadHtml(page.Html);
+            // ---------------------------------------------------------
+            // STEP 2: Extract product information from static HTML.
+            // ---------------------------------------------------------
 
-            // Extract information from common product metadata fields.
-            //var result = new ProductExtractionResult
-            //{
-            //    ProductName = GetMetadataValue(
-            //        document,
-            //        "og:title",
-            //        "product:name",
-            //        "title"),
+            // ExtractFromHtml handles JSON-LD, metadata, visible prices,
+            // product names, SKU, brand, currency and availability.
+            var result = ExtractFromHtml(page.Html);
 
-            //    Brand = GetMetadataValue(
-            //        document,
-            //        "product:brand",
-            //        "brand"),
+            // ---------------------------------------------------------
+            // STEP 3: Decide whether browser fallback is appropriate.
+            // ---------------------------------------------------------
 
-            //    SKU = GetMetadataValue(
-            //        document,
-            //        "product:retailer_item_id",
-            //        "sku"),
+            // A browser fallback is useful when the server successfully
+            // returns a page but important product information is missing.
+            //
+            // Do not launch a browser for unsuccessful HTTP responses.
+            // In particular, 401, 403 and 429 indicate authentication,
+            // access restrictions or rate limiting, not missing JavaScript.
+            bool httpResponseSuccessful =
+                page.StatusCode >= 200 &&
+                page.StatusCode < 300;
 
-            //    SellingPrice = GetPrice(
-            //        document,
-            //        "product:price:amount",
-            //        "og:price:amount",
-            //        "price"),
+            bool extractionIncomplete =
+                !result.IsSuccessful;
 
-            //    Currency = GetMetadataValue(
-            //        document,
-            //        "product:price:currency",
-            //        "og:price:currency"),
-
-            //    Availability = GetAvailability(document),
-
-            //    ExtractionMethod = "HTML"
-            //};
-
-            // First attempt: extract structured product information from JSON-LD.
-            // JSON-LD is generally more reliable than ordinary HTML metadata.
-            var result = ExtractFromJsonLd(document);
-
-            // Second attempt: use HTML metadata for any fields JSON-LD did not provide.
-            // This allows both extraction methods to complement each other.
-            result.ProductName ??= GetMetadataValue(
-                document, "og:title", "product:name", "title");
-
-            result.Brand ??= GetMetadataValue(
-                document, "product:brand", "brand");
-
-            result.SKU ??= GetMetadataValue(
-                document, "product:retailer_item_id", "sku");
-
-            result.SellingPrice ??= GetPrice(
-                document, "product:price:amount", "og:price:amount", "price");
-
-            // Third attempt: read the visible product price from the HTML.
-            // Some websites provide a malformed JSON-LD block and do not
-            // expose the selling price through metadata tags.
-            if (!result.SellingPrice.HasValue)
+            if (httpResponseSuccessful && extractionIncomplete)
             {
-                var visiblePriceText = GetVisiblePriceText(document);
+                cancellationToken.ThrowIfCancellationRequested();
 
-                var visiblePrice = ParsePriceText(visiblePriceText);
+                _logger.LogInformation(
+                    "Static HTML extraction was incomplete for {Url}. " +
+                    "Attempting browser-rendered extraction.",
+                    productUrl);
 
-                if (visiblePrice.HasValue)
+                try
                 {
-                    result.SellingPrice = visiblePrice;
+                    // -------------------------------------------------
+                    // STEP 4: Retrieve browser-rendered HTML.
+                    // -------------------------------------------------
 
-                    // The visible price was obtained directly from HTML.
-                    result.ExtractionMethod = "HTML";
+                    // Playwright allows JavaScript-rendered product content
+                    // to load when it is not present in the original HTML.
+                    var browserPage = await _playwrightProvider.GetPageAsync(
+                        productUrl,
+                        cancellationToken);
+
+                    cancellationToken.ThrowIfCancellationRequested();
+
+                    // -------------------------------------------------
+                    // STEP 5: Reuse the same HTML extraction pipeline.
+                    // -------------------------------------------------
+
+                    // Do not introduce a second set of parsing rules for
+                    // browser content. The same parser handles both sources.
+                    var browserResult = ExtractFromHtml(browserPage.Html);
+
+                    // Use browser results only when they contain a valid
+                    // product name and a positive selling price.
+                    if (browserResult.IsSuccessful)
+                    {
+                        result = browserResult;
+
+                        // Preserve the browser response metadata for the
+                        // successful fallback attempt.
+                        responseStatusCode = browserPage.StatusCode;
+                        finalUrl = browserPage.FinalUrl;
+                        pageRetrieved = true;
+
+                        _logger.LogInformation(
+                            "Playwright fallback successfully extracted " +
+                            "product information from {Url}.",
+                            productUrl);
+                    }
+                    else
+                    {
+                        // Keep the original static extraction result.
+                        // A browser attempt that finds no valid product data
+                        // should not overwrite potentially useful static data.
+                        _logger.LogWarning(
+                            "Playwright fallback did not find a valid " +
+                            "product name and selling price for {Url}.",
+                            productUrl);
+                    }
                 }
-
-                // The rupee symbol identifies the displayed currency as INR.
-                if (result.Currency == null &&
-                    visiblePriceText?.Contains('₹') == true)
+                catch (OperationCanceledException)
+                    when (cancellationToken.IsCancellationRequested)
                 {
-                    result.Currency = "INR";
+                    // Cancellation is a caller decision, not an extraction
+                    // failure. Allow the cancellation to propagate.
+                    throw;
+                }
+                catch (Exception browserException)
+                {
+                    // Browser failure should not discard the original HTTP
+                    // extraction result. Preserve it for diagnostics.
+                    _logger.LogWarning(
+                        browserException,
+                        "Playwright fallback failed for {Url}. " +
+                        "Keeping the static HTML extraction result.",
+                        productUrl);
                 }
             }
 
-            result.Currency ??= GetMetadataValue(
-                document, "product:price:currency", "og:price:currency");
+            // ---------------------------------------------------------
+            // STEP 6: Finalize the extraction result.
+            // ---------------------------------------------------------
 
-            result.Availability = result.Availability == "Unknown"
-                ? GetAvailability(document)
-                : result.Availability;
-
-            // Use the document title as the final product-name fallback.
-            if (string.IsNullOrWhiteSpace(result.ProductName))
-            {
-                result.ProductName = document.DocumentNode
-                    .SelectSingleNode("//title")
-                    ?.InnerText.Trim();
-            }
-
-            // A valid extraction requires a product name and a positive selling price.
+            // Recalculate success using the final selected extraction result.
             result.IsSuccessful =
                 !string.IsNullOrWhiteSpace(result.ProductName) &&
                 result.SellingPrice.HasValue &&
                 result.SellingPrice.Value > 0;
 
-            if (!result.IsSuccessful)
-            {
-                result.FailureReason =
-                    "Product name or valid selling price was not found.";
-            }
-            else
-            {
-                result.FailureReason = null;
-            }
+            // Provide a consistent failure reason when neither extraction
+            // attempt produced the minimum required product information.
+            result.FailureReason = result.IsSuccessful
+                ? null
+                : "Product name or valid selling price was not found.";
 
-            // Stop the timer after the complete download and extraction operation.
+            // Include the time spent on both HTTP and browser collection.
             stopwatch.Stop();
 
-            // Preserve HTTP response metadata for successful as well as
-            // unsuccessful product extraction attempts.
+            // Preserve the response information associated with the
+            // selected extraction attempt.
             result.HttpStatusCode = responseStatusCode;
             result.FinalUrl = finalUrl;
             result.ResponseTimeMs = stopwatch.ElapsedMilliseconds;
 
             // Accessibility and extraction success are separate concepts.
-            // A page can be accessible even when its product price is missing.
-            result.AccessibilityStatus = "Accessible";
+            // A website can be accessible even if its product data is missing.
+            result.AccessibilityStatus = pageRetrieved
+                ? "Accessible"
+                : "Unknown";
 
-            // Record the actual extraction completion time in UTC.
             result.ExtractedAt = DateTime.UtcNow;
 
             _logger.LogInformation(
-                "HTML extraction completed for {Url}. Success: {Success}",
+                "Product extraction completed for {Url}. " +
+                "Success: {Success}, Method: {Method}, Duration: {Duration}ms",
                 productUrl,
-                result.IsSuccessful);
+                result.IsSuccessful,
+                result.ExtractionMethod,
+                result.ResponseTimeMs);
 
             return result;
         }
         catch (OperationCanceledException)
             when (cancellationToken.IsCancellationRequested)
         {
-            // Do not convert a requested cancellation into an extraction failure.
+            // Do not convert caller-requested cancellation into a failed result.
             throw;
         }
         catch (Exception ex)
         {
+            // This catch handles failures from the initial HTTP collection
+            // or other unexpected errors outside the browser fallback block.
             _logger.LogError(
                 ex,
-                "HTML product extraction failed for {Url}.",
+                "Product extraction failed for {Url}.",
                 productUrl);
 
             stopwatch.Stop();
@@ -232,7 +285,8 @@ public sealed class HtmlProductExtractor
                 ExtractionMethod = "HTML",
                 FailureReason = ex.Message,
 
-                // Preserve the HTTP response when one was received.
+                // Preserve an HTTP status even when the HTTP provider
+                // throws an exception instead of returning a page.
                 HttpStatusCode = responseStatusCode
                     ?? (httpException?.StatusCode.HasValue == true
                         ? (int)httpException.StatusCode.Value
@@ -241,16 +295,16 @@ public sealed class HtmlProductExtractor
                 FinalUrl = finalUrl,
                 ResponseTimeMs = stopwatch.ElapsedMilliseconds,
 
-                // A page that was successfully retrieved is accessible,
-                // even if product parsing subsequently fails.
-                AccessibilityStatus = pageRetrieved
-                    ? "Accessible"
-                    : GetAccessibilityStatus(
-                        httpException?.StatusCode,
-                        ex)
+                // Classify accessibility independently from extraction success.
+                AccessibilityStatus = GetAccessibilityStatus(
+                    httpException?.StatusCode,
+                    ex),
+
+                ExtractedAt = DateTime.UtcNow
             };
         }
     }
+
 
 
     /// <summary>
@@ -284,6 +338,101 @@ public sealed class HtmlProductExtractor
 
             _ => "HttpError"
         };
+    }
+
+
+    /// <summary>
+    /// Extracts product information from supplied HTML.
+    /// This method does not perform network requests, so the same
+    /// extraction logic can process static and browser-rendered HTML.
+    /// </summary>
+    private static ProductExtractionResult ExtractFromHtml(string html)
+    {
+        var document = new HtmlDocument();
+        document.LoadHtml(html);
+
+        // First attempt: extract structured product information from JSON-LD.
+        var result = ExtractFromJsonLd(document);
+
+        // Second attempt: fill missing fields using HTML metadata.
+        // Second attempt: retrieve the product name from HTML metadata.
+        result.ProductName ??= GetMetadataValue(
+            document, "og:title", "product:name");
+
+        // Third attempt: retrieve the actual product heading.
+        // Product pages commonly use H1 for the visible product name,
+        // while the document title may contain generic website text.
+        if (string.IsNullOrWhiteSpace(result.ProductName))
+        {
+            result.ProductName = document.DocumentNode
+                .SelectSingleNode("//h1")
+                ?.InnerText;
+
+            result.ProductName = string.IsNullOrWhiteSpace(result.ProductName)
+                ? null
+                : HtmlEntity.DeEntitize(result.ProductName).Trim();
+        }
+
+        result.Brand ??= GetMetadataValue(
+            document, "product:brand", "brand");
+
+        result.SKU ??= GetMetadataValue(
+            document, "product:retailer_item_id", "sku");
+
+        result.SellingPrice ??= GetPrice(
+            document, "product:price:amount", "og:price:amount", "price");
+
+        // Third attempt: retrieve the visible product price.
+        if (!result.SellingPrice.HasValue)
+        {
+            var visiblePriceText = GetVisiblePriceText(document);
+            var visiblePrice = ParsePriceText(visiblePriceText);
+
+            if (visiblePrice.HasValue)
+            {
+                result.SellingPrice = visiblePrice;
+                result.ExtractionMethod = "HTML";
+            }
+
+            if (result.Currency == null &&
+                visiblePriceText?.Contains('₹') == true)
+            {
+                result.Currency = "INR";
+            }
+        }
+
+        result.Currency ??= GetMetadataValue(
+            document, "product:price:currency", "og:price:currency");
+
+        result.Availability = result.Availability == "Unknown"
+            ? GetAvailability(document)
+            : result.Availability;
+
+        // Use the document title as the final product-name fallback.
+        // Final fallback: use the HTML document title only when
+        // structured data, metadata and product heading are unavailable.
+        if (string.IsNullOrWhiteSpace(result.ProductName))
+        {
+            result.ProductName = document.DocumentNode
+                .SelectSingleNode("//title")
+                ?.InnerText;
+
+            result.ProductName = string.IsNullOrWhiteSpace(result.ProductName)
+                ? null
+                : HtmlEntity.DeEntitize(result.ProductName).Trim();
+        }
+
+        // A successful extraction requires both a name and a positive price.
+        result.IsSuccessful =
+            !string.IsNullOrWhiteSpace(result.ProductName) &&
+            result.SellingPrice.HasValue &&
+            result.SellingPrice.Value > 0;
+
+        result.FailureReason = result.IsSuccessful
+            ? null
+            : "Product name or valid selling price was not found.";
+
+        return result;
     }
 
     /// <summary>
@@ -490,6 +639,10 @@ public sealed class HtmlProductExtractor
         var priceNode = document.DocumentNode.SelectSingleNode(
             "//span[@id='pdp-product-price' and @data-testid='new-price']");
 
+        // Fall back to the local dynamic-price test selector.
+        priceNode ??= document.DocumentNode.SelectSingleNode(
+            "//*[@id='product-price']");
+
         if (priceNode == null)
             return null;
 
@@ -500,17 +653,33 @@ public sealed class HtmlProductExtractor
     /// Converts a displayed price such as ₹30,999 into a decimal value.
     /// Currency symbols and thousands separators are removed before parsing.
     /// </summary>
+    /// <summary>
+    /// Converts displayed product prices into decimal values.
+    ///
+    /// Supports currency symbols, thousands separators and common
+    /// HTML-encoded or imperfectly rendered currency prefixes.
+    /// </summary>
     private static decimal? ParsePriceText(string? priceText)
     {
         if (string.IsNullOrWhiteSpace(priceText))
             return null;
 
-        var normalizedPrice = priceText
-            .Replace(",", string.Empty)
-            .Replace("₹", string.Empty)
-            .Replace("$", string.Empty)
-            .Replace("€", string.Empty)
-            .Trim();
+        // Decode HTML entities and normalize whitespace.
+        var normalizedText = HtmlEntity.DeEntitize(priceText).Trim();
+
+        // Extract the numeric portion of the displayed price.
+        // Examples:
+        // ₹24,999  -> 24999
+        // $1,299.50 -> 1299.50
+        // ?24,999  -> 24999
+        var match = System.Text.RegularExpressions.Regex.Match(
+            normalizedText,
+            @"\d[\d,]*(?:\.\d{1,2})?");
+
+        if (!match.Success)
+            return null;
+
+        var normalizedPrice = match.Value.Replace(",", string.Empty);
 
         if (decimal.TryParse(
             normalizedPrice,
@@ -641,21 +810,31 @@ public sealed class HtmlProductExtractor
     /// </summary>
     private static string GetAvailability(HtmlDocument document)
     {
+        // First check structured HTML metadata.
         var availability = GetMetadataValue(
             document,
             "product:availability",
             "availability");
+
+        // Fall back to commonly used visible availability elements.
+        if (string.IsNullOrWhiteSpace(availability))
+        {
+            availability = document.DocumentNode
+                .SelectSingleNode("//*[@id='product-availability']")
+                ?.InnerText;
+        }
 
         if (string.IsNullOrWhiteSpace(availability))
             return "Unknown";
 
         var value = availability.ToLowerInvariant();
 
-        if (value.Contains("instock"))
+        if (value.Contains("instock") || value.Contains("in stock"))
             return "InStock";
 
         if (value.Contains("outofstock") ||
-            value.Contains("out of stock"))
+            value.Contains("out of stock") ||
+            value.Contains("sold out"))
             return "OutOfStock";
 
         if (value.Contains("preorder") ||

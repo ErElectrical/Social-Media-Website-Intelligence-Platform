@@ -1,9 +1,11 @@
 ﻿
 using Microsoft.Extensions.Logging;
 using System;
+using System.Diagnostics;
 using System.Net.Http;
 using System.Threading;
 using System.Threading.Tasks;
+using System.Net.Sockets;
 
 namespace SocialWebIntelligence.Infrastructure.Collectors.Websites
 {
@@ -37,100 +39,137 @@ namespace SocialWebIntelligence.Infrastructure.Collectors.Websites
                     nameof(url));
             }
 
-            using var response = await _httpClient.GetAsync(
-                uri,
-                HttpCompletionOption.ResponseHeadersRead,
-                cancellationToken);
+            // Measure the complete operation, including downloading and decoding
+            // the response body.
+            var stopwatch = Stopwatch.StartNew();
 
-            //response.EnsureSuccessStatusCode();
+            HttpResponseMessage response;
 
-            // Inspect unsuccessful responses before throwing an exception.
-            // This helps identify whether the restriction comes from a CDN,
-            // reverse proxy, authentication layer or the target application.
-            // Inspect unsuccessful responses before reporting an extraction failure.
-            //if (!response.IsSuccessStatusCode)
-            //{
-            //    // Capture a limited response preview instead of loading the entire
-            //    // error response into memory.
-            //    var errorBody = await ReadResponsePreviewAsync(
-            //        response.Content,
-            //        1000,
-            //        cancellationToken);
-
-            //    Console.WriteLine("========== WEBSITE RESPONSE ==========");
-            //    Console.WriteLine($"Status: {(int)response.StatusCode}");
-            //    Console.WriteLine($"Reason: {response.ReasonPhrase}");
-            //    Console.WriteLine($"Requested URL: {uri}");
-            //    Console.WriteLine(
-            //        $"Final URL: {response.RequestMessage?.RequestUri}");
-
-            //    // Log general HTTP response headers.
-            //    foreach (var header in response.Headers)
-            //    {
-            //        Console.WriteLine(
-            //            $"{header.Key}: {string.Join(", ", header.Value)}");
-            //    }
-
-            //    // Log content-specific headers separately.
-            //    foreach (var header in response.Content.Headers)
-            //    {
-            //        Console.WriteLine(
-            //            $"{header.Key}: {string.Join(", ", header.Value)}");
-            //    }
-
-            //    Console.WriteLine("Response body preview:");
-            //    Console.WriteLine(errorBody);
-
-            //    Console.WriteLine("======================================");
-
-            //    throw new HttpRequestException(
-            //        $"Website returned HTTP {(int)response.StatusCode}.",
-            //        null,
-            //        response.StatusCode);
-            //}
-
-            if (!response.IsSuccessStatusCode)
+            try
             {
-                // Record useful HTTP diagnostics without logging complete URLs,
-                // cookies, authorization headers or potentially sensitive page content.
-                var requestedHost = uri.Host;
-
-                var finalHost = response.RequestMessage?.RequestUri?.Host
-                                ?? requestedHost;
-
-                var contentType = response.Content.Headers.ContentType?.MediaType;
-
-                var retryAfter = response.Headers.RetryAfter?.Delta?.ToString()
-                                 ?? response.Headers.RetryAfter?.Date?.ToString("O")
-                                 ?? "Not provided";
+                response = await _httpClient.GetAsync(
+                    uri,
+                    HttpCompletionOption.ResponseHeadersRead,
+                    cancellationToken);
+            }
+            catch (OperationCanceledException)
+                when (!cancellationToken.IsCancellationRequested)
+            {
+                // HttpClient timeout normally surfaces as an OperationCanceledException
+                // or TaskCanceledException when the caller did not cancel the request.
+                stopwatch.Stop();
 
                 _logger.LogWarning(
-                    "Website returned HTTP {StatusCode} ({Reason}). " +
-                    "Requested host: {RequestedHost}. Final host: {FinalHost}. " +
-                    "Content type: {ContentType}. Retry-After: {RetryAfter}.",
-                    (int)response.StatusCode,
-                    response.ReasonPhrase,
-                    requestedHost,
-                    finalHost,
-                    contentType,
-                    retryAfter);
+                    "HTTP collection timed out for host {Host} after {DurationMs} ms.",
+                    uri.Host,
+                    stopwatch.ElapsedMilliseconds);
 
-                throw new HttpRequestException(
-                    $"Website returned HTTP {(int)response.StatusCode}.",
-                    null,
-                    response.StatusCode);
+                throw;
+            }
+            catch (HttpRequestException exception)
+            {
+                stopwatch.Stop();
+
+                LogConnectionFailure(uri, exception, stopwatch.ElapsedMilliseconds);
+
+                throw;
             }
 
-            var html = await response.Content.ReadAsStringAsync(
-                cancellationToken);
+            using (response)
+            {
+                var contentLength = response.Content.Headers.ContentLength;
 
-            var finalUrl = response.RequestMessage?.RequestUri?.ToString()
-                           ?? uri.ToString();
+                if (!response.IsSuccessStatusCode)
+                {
+                    stopwatch.Stop();
 
-            return new WebsitePageContent(
-                html,
-                (int)response.StatusCode,
-                finalUrl);
+                    var finalHost = response.RequestMessage?.RequestUri?.Host
+                                    ?? uri.Host;
+
+                    var contentType =
+                        response.Content.Headers.ContentType?.MediaType;
+
+                    var retryAfter =
+                        response.Headers.RetryAfter?.Delta?.ToString()
+                        ?? response.Headers.RetryAfter?.Date?.ToString("O")
+                        ?? "Not provided";
+
+                    _logger.LogWarning(
+                        "Website returned HTTP {StatusCode} ({Reason}). " +
+                        "Requested host: {RequestedHost}. Final host: {FinalHost}. " +
+                        "Content type: {ContentType}. Declared response size: {ContentLengthBytes} bytes. " +
+                        "Retry-After: {RetryAfter}. Duration: {DurationMs} ms.",
+                        (int)response.StatusCode,
+                        response.ReasonPhrase,
+                        uri.Host,
+                        finalHost,
+                        contentType,
+                        contentLength,
+                        retryAfter,
+                        stopwatch.ElapsedMilliseconds);
+
+                    // Preserve the HTTP status so the caller can classify
+                    // access restrictions, rate limits, and other HTTP failures.
+                    throw new HttpRequestException(
+                        $"Website returned HTTP {(int)response.StatusCode}.",
+                        null,
+                        response.StatusCode);
+                }
+
+                string html;
+
+                try
+                {
+                    html = await response.Content.ReadAsStringAsync(
+                        cancellationToken);
+                }
+                catch (OperationCanceledException)
+                    when (!cancellationToken.IsCancellationRequested)
+                {
+                    stopwatch.Stop();
+
+                    _logger.LogWarning(
+                        "Reading the HTTP response body timed out for host {Host} " +
+                        "after {DurationMs} ms.",
+                        uri.Host,
+                        stopwatch.ElapsedMilliseconds);
+
+                    throw;
+                }
+                catch (HttpRequestException exception)
+                {
+                    stopwatch.Stop();
+
+                    LogConnectionFailure(uri, exception, stopwatch.ElapsedMilliseconds);
+
+                    throw;
+                }
+
+                stopwatch.Stop();
+
+                var finalUrl = response.RequestMessage?.RequestUri?.ToString()
+                               ?? uri.ToString();
+
+                // Content-Length is the server-declared response-body size in bytes.
+                // html.Length is the decoded string length in characters.
+                _logger.LogInformation(
+                    "HTTP collection completed for host {Host}. " +
+                    "Status: {StatusCode}. Duration: {DurationMs} ms. " +
+                    "Declared response size: {ContentLengthBytes} bytes. " +
+                    "Decoded HTML length: {HtmlCharacterCount} characters. " +
+                    "Final URL: {FinalUrl}.",
+                    uri.Host,
+                    (int)response.StatusCode,
+                    stopwatch.ElapsedMilliseconds,
+                    contentLength,
+                    html.Length,
+                    finalUrl);
+
+                return new WebsitePageContent(
+                    html,
+                    (int)response.StatusCode,
+                    finalUrl);
+            }
         }
 
         /// <summary>
@@ -155,6 +194,31 @@ namespace SocialWebIntelligence.Infrastructure.Collectors.Websites
                 cancellationToken);
 
             return new string(buffer, 0, charactersRead);
+        }
+
+
+        /// <summary>
+        /// Logs transport-level failures separately from HTTP responses such as
+        /// 403 Forbidden or 429 Too Many Requests.
+        /// </summary>
+        private void LogConnectionFailure(
+            Uri uri,
+            HttpRequestException exception,
+            long durationMs)
+        {
+            // SocketException provides more specific network failure information
+            // when the underlying transport exposes it.
+            var socketException = exception.InnerException as SocketException;
+
+            _logger.LogWarning(
+                exception,
+                "HTTP collection failed for host {Host}. " +
+                "Failure type: {FailureType}. Socket error: {SocketError}. " +
+                "Duration: {DurationMs} ms.",
+                uri.Host,
+                exception.GetType().Name,
+                socketException?.SocketErrorCode.ToString() ?? "Not available",
+                durationMs);
         }
     }
 }

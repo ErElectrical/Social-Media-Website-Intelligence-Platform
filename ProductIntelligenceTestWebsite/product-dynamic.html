@@ -1,0 +1,32 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Dynamic Product Test - Smartphone</title>
+
+    <script>
+        // Simulate a product page that loads its price asynchronously.
+        document.addEventListener("DOMContentLoaded", () => {
+            setTimeout(() => {
+                document.getElementById("product-price").innerText = "₹24,999";
+                document.getElementById("product-availability").innerText = "In Stock";
+            }, 2000);
+        });
+    </script>
+</head>
+<body>
+    <main>
+        <h1 id="product-title">Test Smartphone X1</h1>
+
+        <p>Brand: TestTech</p>
+        <p>Model: X1-2026</p>
+
+        <!-- Price is intentionally empty in the initial HTML. -->
+        <div id="product-price"></div>
+
+        <div id="product-availability"></div>
+    </main>
+</body>
+</html>
