@@ -37,7 +37,11 @@ public sealed class HtmlProductExtractor
     //private readonly PlaywrightWebsiteContentProvider _playwrightProvider;
 
     // Retrieves browser-rendered HTML when static extraction is incomplete.
-    private readonly IPlaywrightWebsiteContentProvider _playwrightProvider;
+    //private readonly IPlaywrightWebsiteContentProvider _playwrightProvider;
+
+    // Connects to the already-running Chrome instance through CDP.
+    // This is used only when HTTP collection fails or extraction is incomplete.
+    private readonly CdpWebsiteContentProvider _cdpProvider;
 
     /// <summary>
     /// Initializes the extractor with the existing HTTP content provider
@@ -56,205 +60,281 @@ public sealed class HtmlProductExtractor
     /// <summary>
     /// Initializes the extractor with separate HTTP and browser providers.
     /// </summary>
+    //public HtmlProductExtractor(
+    //    HttpClientWebsiteContentProvider httpProvider,
+    //    //PlaywrightWebsiteContentProvider playwrightProvider,
+    //    IPlaywrightWebsiteContentProvider playwrightProvider,
+    //    ILogger<HtmlProductExtractor> logger)
+    //{
+    //    _httpProvider = httpProvider;
+    //    _playwrightProvider = playwrightProvider;
+    //    _logger = logger;
+    //}
+
+    /// <summary>
+    /// Initializes the product extractor with its collection providers.
+    ///
+    /// HttpClient is used for the initial request. CDP is the fallback
+    /// mechanism for eligible failures or incomplete product information.
+    /// </summary>
     public HtmlProductExtractor(
         HttpClientWebsiteContentProvider httpProvider,
-        //PlaywrightWebsiteContentProvider playwrightProvider,
-        IPlaywrightWebsiteContentProvider playwrightProvider,
+        CdpWebsiteContentProvider cdpProvider,
         ILogger<HtmlProductExtractor> logger)
     {
         _httpProvider = httpProvider;
-        _playwrightProvider = playwrightProvider;
+        _cdpProvider = cdpProvider;
         _logger = logger;
     }
 
-    /// <summary>
-    /// Downloads a product page and extracts basic product information
-    /// from commonly used HTML metadata.
-    /// </summary>
 
     /// <summary>
     /// Coordinates product-page collection and extraction.
     ///
-    /// The HTTP provider is always attempted first because downloading static
-    /// HTML is generally faster and consumes fewer resources than launching
-    /// a browser. Playwright is used only when the page is accessible but
-    /// the static HTML does not contain enough product information.
+    /// Collection strategy:
+    /// 1. Attempt to retrieve static HTML using HttpClient.
+    /// 2. Extract product information from the returned HTML.
+    /// 3. If HTTP fails for an eligible reason, or extraction is incomplete,
+    ///    attempt collection through the existing Chrome browser using CDP.
+    /// 4. Process both HTML sources through the same extraction parser.
     ///
-    /// Both static and browser-rendered HTML are processed by ExtractFromHtml()
-    /// so that product extraction logic remains in one place.
+    /// HTTP 404 and 429 are deliberately excluded from CDP fallback.
+    /// A missing resource cannot normally be fixed by changing the browser,
+    /// and retrying a rate-limited website may worsen the restriction.
     /// </summary>
     public async Task<ProductExtractionResult> ExtractAsync(
         string productUrl,
         CancellationToken cancellationToken = default)
     {
-        // Measure the complete operation, including any Playwright fallback.
+        // Measure the complete operation, including HTTP and CDP collection.
         var stopwatch = Stopwatch.StartNew();
 
-        // Keep the initial HTTP response information for diagnostics.
-        int? responseStatusCode = null;
+        // Preserve information from the initial HTTP attempt.
+        int? initialHttpStatusCode = null;
+        int? finalHttpStatusCode = null;
         string? finalUrl = null;
-        bool pageRetrieved = false;
+
+        // Track which collection providers were actually attempted.
+        bool httpAttempted = false;
+        bool cdpAttempted = false;
+
+        // Keep the initial extraction result so a failed CDP attempt
+        // does not discard any useful information already extracted.
+        var result = new ProductExtractionResult
+        {
+            ExtractionMethod = "HTML",
+            CollectionMethod = "HttpClient",
+            Availability = "Unknown"
+        };
+
+        Exception? httpException = null;
 
         try
         {
             cancellationToken.ThrowIfCancellationRequested();
 
             // ---------------------------------------------------------
-            // STEP 1: Retrieve the page using the lightweight HTTP client.
+            // STEP 1: Attempt lightweight HTTP collection.
             // ---------------------------------------------------------
 
-            // Static HTML is preferred because it avoids browser startup
-            // overhead and is sufficient for many product websites.
-            var page = await _httpProvider.GetPageAsync(
-                productUrl,
-                cancellationToken);
+            httpAttempted = true;
 
-            // Save the response metadata before attempting extraction.
-            responseStatusCode = page.StatusCode;
-            finalUrl = page.FinalUrl;
-            pageRetrieved = true;
+            try
+            {
+                var page = await _httpProvider.GetPageAsync(
+                    productUrl,
+                    cancellationToken);
+
+                initialHttpStatusCode = page.StatusCode;
+                finalHttpStatusCode = page.StatusCode;
+                finalUrl = page.FinalUrl;
+
+                // Parse the static HTML using the existing parser.
+                result = ExtractFromHtml(page.Html);
+
+                result.CollectionMethod = "HttpClient";
+
+                _logger.LogInformation(
+                    "HTTP product collection completed for {Url}. " +
+                    "Status: {StatusCode}, Extraction successful: {Success}.",
+                    productUrl,
+                    page.StatusCode,
+                    result.IsSuccessful);
+            }
+            catch (OperationCanceledException)
+                when (cancellationToken.IsCancellationRequested)
+            {
+                // Caller-requested cancellation must never trigger CDP fallback.
+                throw;
+            }
+            catch (Exception ex)
+            {
+                // Preserve the HTTP failure so we can decide whether
+                // a browser-based fallback is appropriate.
+                httpException = ex;
+
+                if (ex is HttpRequestException requestException1 &&
+                    requestException1.StatusCode.HasValue)
+                {
+                    initialHttpStatusCode =
+                        (int)requestException1.StatusCode.Value;
+
+                    finalHttpStatusCode = initialHttpStatusCode;
+                }
+
+                _logger.LogWarning(
+                    ex,
+                    "HTTP collection failed for {Url}. " +
+                    "Checking whether CDP fallback is appropriate.",
+                    productUrl);
+
+                result.IsSuccessful = false;
+                result.FailureReason = ex.Message;
+            }
 
             // ---------------------------------------------------------
-            // STEP 2: Extract product information from static HTML.
+            // STEP 2: Determine whether CDP fallback is required.
             // ---------------------------------------------------------
 
-            // ExtractFromHtml handles JSON-LD, metadata, visible prices,
-            // product names, SKU, brand, currency and availability.
-            var result = ExtractFromHtml(page.Html);
+            bool extractionIncomplete = !result.IsSuccessful;
+
+            // If HTTP threw an exception, classify the failure.
+            // If HTTP returned a page but product extraction failed,
+            // browser-rendered HTML may contain the missing information.
+            bool eligibleHttpFailure =
+                IsEligibleForCdpFallback(httpException);
+
+            bool shouldUseCdp =
+                extractionIncomplete &&
+                (eligibleHttpFailure ||
+                 (httpException == null &&
+                  finalHttpStatusCode >= 200 &&
+                  finalHttpStatusCode < 300));
 
             // ---------------------------------------------------------
-            // STEP 3: Decide whether browser fallback is appropriate.
+            // STEP 3: Collect through the existing Chrome browser.
             // ---------------------------------------------------------
 
-            // A browser fallback is useful when the server successfully
-            // returns a page but important product information is missing.
-            //
-            // Do not launch a browser for unsuccessful HTTP responses.
-            // In particular, 401, 403 and 429 indicate authentication,
-            // access restrictions or rate limiting, not missing JavaScript.
-            bool httpResponseSuccessful =
-                page.StatusCode >= 200 &&
-                page.StatusCode < 300;
-
-            bool extractionIncomplete =
-                !result.IsSuccessful;
-
-            if (httpResponseSuccessful && extractionIncomplete)
+            if (shouldUseCdp)
             {
                 cancellationToken.ThrowIfCancellationRequested();
 
+                cdpAttempted = true;
+
                 _logger.LogInformation(
-                    "Static HTML extraction was incomplete for {Url}. " +
-                    "Attempting browser-rendered extraction.",
-                    productUrl);
+                    "Starting CDP fallback for {Url}. " +
+                    "Initial HTTP status: {StatusCode}.",
+                    productUrl,
+                    initialHttpStatusCode);
 
                 try
                 {
-                    // -------------------------------------------------
-                    // STEP 4: Retrieve browser-rendered HTML.
-                    // -------------------------------------------------
-
-                    // Playwright allows JavaScript-rendered product content
-                    // to load when it is not present in the original HTML.
-                    var browserPage = await _playwrightProvider.GetPageAsync(
+                    var browserPage = await _cdpProvider.GetPageAsync(
                         productUrl,
                         cancellationToken);
 
                     cancellationToken.ThrowIfCancellationRequested();
 
-                    // -------------------------------------------------
-                    // STEP 5: Reuse the same HTML extraction pipeline.
-                    // -------------------------------------------------
+                    // Preserve the final browser response information.
+                    finalHttpStatusCode = browserPage.StatusCode;
+                    finalUrl = browserPage.FinalUrl;
 
-                    // Do not introduce a second set of parsing rules for
-                    // browser content. The same parser handles both sources.
+                    // Reuse the existing HTML parser.
                     var browserResult = ExtractFromHtml(browserPage.Html);
 
-                    // Use browser results only when they contain a valid
-                    // product name and a positive selling price.
                     if (browserResult.IsSuccessful)
                     {
+                        // Use browser extraction only when it produces
+                        // the minimum valid product information.
                         result = browserResult;
 
-                        // Preserve the browser response metadata for the
-                        // successful fallback attempt.
-                        responseStatusCode = browserPage.StatusCode;
-                        finalUrl = browserPage.FinalUrl;
-                        pageRetrieved = true;
-
                         _logger.LogInformation(
-                            "Playwright fallback successfully extracted " +
-                            "product information from {Url}.",
+                            "CDP fallback successfully extracted product " +
+                            "information from {Url}.",
                             productUrl);
                     }
                     else
                     {
-                        // Keep the original static extraction result.
-                        // A browser attempt that finds no valid product data
-                        // should not overwrite potentially useful static data.
+                        // Do not discard potentially useful information
+                        // from the initial HTTP extraction.
                         _logger.LogWarning(
-                            "Playwright fallback did not find a valid " +
-                            "product name and selling price for {Url}.",
+                            "CDP returned HTML but did not produce valid " +
+                            "product information for {Url}.",
                             productUrl);
                     }
                 }
                 catch (OperationCanceledException)
                     when (cancellationToken.IsCancellationRequested)
                 {
-                    // Cancellation is a caller decision, not an extraction
-                    // failure. Allow the cancellation to propagate.
                     throw;
                 }
-                catch (Exception browserException)
+                catch (Exception cdpException)
                 {
-                    // Browser failure should not discard the original HTTP
-                    // extraction result. Preserve it for diagnostics.
+                    // Preserve the initial HTTP result and its failure details.
+                    // A CDP connection failure should not hide the original error.
                     _logger.LogWarning(
-                        browserException,
-                        "Playwright fallback failed for {Url}. " +
-                        "Keeping the static HTML extraction result.",
+                        cdpException,
+                        "CDP fallback failed for {Url}. " +
+                        "Preserving the initial extraction result.",
                         productUrl);
+
+                    if (string.IsNullOrWhiteSpace(result.FailureReason))
+                    {
+                        result.FailureReason = cdpException.Message;
+                    }
                 }
             }
 
             // ---------------------------------------------------------
-            // STEP 6: Finalize the extraction result.
+            // STEP 4: Finalize the extraction result.
             // ---------------------------------------------------------
 
-            // Recalculate success using the final selected extraction result.
+            // Revalidate the final product data.
             result.IsSuccessful =
                 !string.IsNullOrWhiteSpace(result.ProductName) &&
                 result.SellingPrice.HasValue &&
                 result.SellingPrice.Value > 0;
 
-            // Provide a consistent failure reason when neither extraction
-            // attempt produced the minimum required product information.
             result.FailureReason = result.IsSuccessful
                 ? null
-                : "Product name or valid selling price was not found.";
+                : result.FailureReason ??
+                  "Product name or valid selling price was not found.";
 
-            // Include the time spent on both HTTP and browser collection.
+            // Record the actual collection path.
+            result.CollectionMethod = cdpAttempted
+                ? "HttpClient+CDP"
+                : "HttpClient";
+
+            // Preserve both the initial HTTP status and the final
+            // response status. These may differ when CDP is attempted.
+            result.InitialHttpStatusCode = initialHttpStatusCode;
+            result.HttpStatusCode = finalHttpStatusCode;
+            result.FinalUrl = finalUrl;
+
+            // Accessibility describes the final collection response,
+            // not whether product extraction succeeded.
+            result.AccessibilityStatus = finalHttpStatusCode.HasValue
+                ? GetAccessibilityStatus(
+                    (HttpStatusCode)finalHttpStatusCode.Value,
+                    null)
+                : GetAccessibilityStatus(
+                    httpException is HttpRequestException requestException
+                        ? requestException.StatusCode
+                        : null,
+                    httpException);
+
             stopwatch.Stop();
 
-            // Preserve the response information associated with the
-            // selected extraction attempt.
-            result.HttpStatusCode = responseStatusCode;
-            result.FinalUrl = finalUrl;
             result.ResponseTimeMs = stopwatch.ElapsedMilliseconds;
-
-            // Accessibility and extraction success are separate concepts.
-            // A website can be accessible even if its product data is missing.
-            result.AccessibilityStatus = pageRetrieved
-                ? "Accessible"
-                : "Unknown";
-
             result.ExtractedAt = DateTime.UtcNow;
 
             _logger.LogInformation(
                 "Product extraction completed for {Url}. " +
-                "Success: {Success}, Method: {Method}, Duration: {Duration}ms",
+                "Success: {Success}, Collection: {CollectionMethod}, " +
+                "Extraction: {ExtractionMethod}, Duration: {DurationMs}ms.",
                 productUrl,
                 result.IsSuccessful,
+                result.CollectionMethod,
                 result.ExtractionMethod,
                 result.ResponseTimeMs);
 
@@ -268,42 +348,70 @@ public sealed class HtmlProductExtractor
         }
         catch (Exception ex)
         {
-            // This catch handles failures from the initial HTTP collection
-            // or other unexpected errors outside the browser fallback block.
             _logger.LogError(
                 ex,
-                "Product extraction failed for {Url}.",
+                "Unexpected product extraction failure for {Url}.",
                 productUrl);
 
             stopwatch.Stop();
-
-            var httpException = ex as HttpRequestException;
 
             return new ProductExtractionResult
             {
                 IsSuccessful = false,
                 ExtractionMethod = "HTML",
-                FailureReason = ex.Message,
-
-                // Preserve an HTTP status even when the HTTP provider
-                // throws an exception instead of returning a page.
-                HttpStatusCode = responseStatusCode
-                    ?? (httpException?.StatusCode.HasValue == true
-                        ? (int)httpException.StatusCode.Value
-                        : null),
-
+                CollectionMethod = cdpAttempted
+                    ? "HttpClient+CDP"
+                    : "HttpClient",
+                InitialHttpStatusCode = initialHttpStatusCode,
+                HttpStatusCode = finalHttpStatusCode,
                 FinalUrl = finalUrl,
-                ResponseTimeMs = stopwatch.ElapsedMilliseconds,
-
-                // Classify accessibility independently from extraction success.
+                FailureReason = ex.Message,
                 AccessibilityStatus = GetAccessibilityStatus(
-                    httpException?.StatusCode,
+                    ex is HttpRequestException requestException
+                        ? requestException.StatusCode
+                        : null,
                     ex),
-
+                ResponseTimeMs = stopwatch.ElapsedMilliseconds,
                 ExtractedAt = DateTime.UtcNow
             };
         }
     }
+
+    /// <summary>
+    /// Determines whether a failed HTTP collection should trigger CDP.
+    ///
+    /// CDP is attempted for:
+    /// - HTTP 401 and 403 access restrictions.
+    /// - HTTP 5xx server errors.
+    /// - Connection failures.
+    /// - HTTP timeouts.
+    ///
+    /// HTTP 404 and 429 are intentionally excluded.
+    /// </summary>
+    private static bool IsEligibleForCdpFallback(Exception? exception)
+    {
+        if (exception == null)
+            return false;
+
+        if (exception is HttpRequestException httpException)
+        {
+            // Connection failures have no HTTP response status.
+            if (!httpException.StatusCode.HasValue)
+                return true;
+
+            var statusCode = (int)httpException.StatusCode.Value;
+
+            return statusCode == 401 ||
+                   statusCode == 403 ||
+                   statusCode >= 500;
+        }
+
+        // HttpClient timeout normally appears as TaskCanceledException,
+        // which derives from OperationCanceledException.
+        // Caller cancellation is handled separately before this method.
+        return exception is OperationCanceledException;
+    }
+
 
 
 
@@ -313,7 +421,7 @@ public sealed class HtmlProductExtractor
     /// </summary>
     private static string GetAccessibilityStatus(
         HttpStatusCode? statusCode,
-        Exception exception)
+        Exception? exception)
     {
         // An HTTP client timeout does not necessarily produce an HTTP status.
         if (exception is OperationCanceledException)
@@ -326,6 +434,12 @@ public sealed class HtmlProductExtractor
                 : "CollectionError";
         }
 
+        // Any successful HTTP response means the website was accessible.
+        int numericStatusCode = (int)statusCode.Value;
+
+        if (numericStatusCode >= 200 && numericStatusCode < 300)
+            return "Accessible";
+
         return statusCode.Value switch
         {
             HttpStatusCode.Unauthorized => "AccessDenied",
@@ -334,7 +448,7 @@ public sealed class HtmlProductExtractor
             HttpStatusCode.RequestTimeout => "Timeout",
             HttpStatusCode.TooManyRequests => "RateLimited",
 
-            _ when (int)statusCode.Value >= 500 => "ServerError",
+            _ when numericStatusCode >= 500 => "ServerError",
 
             _ => "HttpError"
         };

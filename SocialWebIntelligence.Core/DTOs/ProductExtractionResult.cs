@@ -64,6 +64,29 @@ public class ProductExtractionResult
     /// </summary>
     public string? ExtractionMethod { get; set; }
 
+
+
+    /// <summary>
+    /// Describes the page acquisition path used during collection.
+    ///
+    /// Examples:
+    /// HttpClient
+    /// HttpClient+CDP
+    ///
+    /// This is separate from ExtractionMethod, which describes
+    /// how product information was parsed from the retrieved HTML.
+    /// </summary>
+    public string? CollectionMethod { get; set; }
+
+    /// <summary>
+    /// Preserves the initial HTTP status when a browser fallback is attempted.
+    ///
+    /// This helps diagnose cases where HttpClient receives 403 but CDP
+    /// subsequently receives a different response.
+    /// </summary>
+    public int? InitialHttpStatusCode { get; set; }
+
+
     /// <summary>
     /// Explains why extraction failed or data was rejected.
     /// Useful for debugging collection failures.

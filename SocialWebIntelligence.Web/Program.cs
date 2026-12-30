@@ -164,6 +164,8 @@ builder.Services.AddHttpClient<HttpClientWebsiteContentProvider>(client =>
 
 builder.Services.AddScoped<WebsiteCollectionAttemptService>();
 
+builder.Services.AddTransient<CdpWebsiteContentProvider>();
+
 
 // Registers the static HTML product extractor.
 // Transient lifetime is appropriate because the extractor
