@@ -13,6 +13,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "SocialWebIntelligence.Worke
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "SocialWebIntelligence.Tests", "SocialWebIntelligence.Tests\SocialWebIntelligence.Tests.csproj", "{1226FF6C-BB51-4FD9-9EFF-32A00C49587F}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "SocialWebIntelligence.Patchright.Tests", "SocialWebIntelligence.Patchright.Tests\SocialWebIntelligence.Patchright.Tests.csproj", "{74787566-5A53-4D2C-AA01-A3731E3C4F8D}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -83,6 +85,18 @@ Global
 		{1226FF6C-BB51-4FD9-9EFF-32A00C49587F}.Release|x64.Build.0 = Release|Any CPU
 		{1226FF6C-BB51-4FD9-9EFF-32A00C49587F}.Release|x86.ActiveCfg = Release|Any CPU
 		{1226FF6C-BB51-4FD9-9EFF-32A00C49587F}.Release|x86.Build.0 = Release|Any CPU
+		{74787566-5A53-4D2C-AA01-A3731E3C4F8D}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{74787566-5A53-4D2C-AA01-A3731E3C4F8D}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{74787566-5A53-4D2C-AA01-A3731E3C4F8D}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{74787566-5A53-4D2C-AA01-A3731E3C4F8D}.Debug|x64.Build.0 = Debug|Any CPU
+		{74787566-5A53-4D2C-AA01-A3731E3C4F8D}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{74787566-5A53-4D2C-AA01-A3731E3C4F8D}.Debug|x86.Build.0 = Debug|Any CPU
+		{74787566-5A53-4D2C-AA01-A3731E3C4F8D}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{74787566-5A53-4D2C-AA01-A3731E3C4F8D}.Release|Any CPU.Build.0 = Release|Any CPU
+		{74787566-5A53-4D2C-AA01-A3731E3C4F8D}.Release|x64.ActiveCfg = Release|Any CPU
+		{74787566-5A53-4D2C-AA01-A3731E3C4F8D}.Release|x64.Build.0 = Release|Any CPU
+		{74787566-5A53-4D2C-AA01-A3731E3C4F8D}.Release|x86.ActiveCfg = Release|Any CPU
+		{74787566-5A53-4D2C-AA01-A3731E3C4F8D}.Release|x86.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
