@@ -54,15 +54,22 @@ public class HtmlProductExtractorTests
             httpClient,
             providerLogger);
 
+        var loggercdp = LoggerFactory
+           .Create(builder => { })
+           .CreateLogger<CdpWebsiteContentProvider>();
+
+        var cdp = new CdpWebsiteContentProvider(loggercdp);
+
         var playwrightProvider = new PlaywrightWebsiteContentProvider();
 
         var loggerFactory = LoggerFactory.Create(builder => { });
         var extractorLogger =
             loggerFactory.CreateLogger<HtmlProductExtractor>();
 
+
         return new HtmlProductExtractor(
             httpProvider,
-            playwrightProvider,
+            cdp,
             extractorLogger);
     }
 
@@ -496,6 +503,12 @@ public class HtmlProductExtractorTests
             httpClient,
             providerLogger);
 
+        var loggercdp = LoggerFactory
+          .Create(builder => { })
+          .CreateLogger<CdpWebsiteContentProvider>();
+
+        var cdp = new CdpWebsiteContentProvider(loggercdp);
+
         // The fake browser provider lets the test control fallback behaviour.
         using var loggerFactory = LoggerFactory.Create(builder => { });
 
@@ -504,7 +517,7 @@ public class HtmlProductExtractorTests
 
         return new HtmlProductExtractor(
             httpProvider,
-            browserProvider,
+            cdp,
             extractorLogger);
     }
 

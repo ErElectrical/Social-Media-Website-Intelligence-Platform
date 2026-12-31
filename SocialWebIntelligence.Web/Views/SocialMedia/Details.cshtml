@@ -1,0 +1,164 @@
+﻿@model SocialWebIntelligence.Web.ViewModels.SocialMedia.SocialMediaAccountListItemViewModel
+
+@{
+    ViewData["Title"] = "Account Details";
+}
+
+<!--
+    SOCIAL MEDIA ACCOUNT DETAILS
+
+    PURPOSE:
+    Displays the registered account information.
+
+    FUTURE EXTENSION:
+    Add platform-specific collected data, collection history,
+    monitoring controls and synchronization status here.
+-->
+
+<div class="page-header d-flex justify-content-between align-items-center flex-wrap gap-3">
+    <div>
+        <h1>@Model.AccountName</h1>
+        <p class="text-muted mb-0">
+            Social media account details
+        </p>
+    </div>
+
+    <a asp-controller="SocialMedia"
+       asp-action="Index"
+       class="btn btn-outline-secondary">
+        <i class="bi bi-arrow-left me-1"></i>
+        Back to Dashboard
+    </a>
+</div>
+
+<div class="card mt-4">
+    <div class="card-header bg-transparent py-3">
+        <h5 class="mb-0">Account Information</h5>
+    </div>
+
+    <div class="card-body">
+
+        <dl class="row mb-0">
+
+            <dt class="col-md-3">Platform</dt>
+            <dd class="col-md-9">@Model.Platform</dd>
+
+            <dt class="col-md-3">Account Name</dt>
+            <dd class="col-md-9">@Model.AccountName</dd>
+
+            <dt class="col-md-3">Account Type</dt>
+            <dd class="col-md-9">@Model.AccountType</dd>
+
+            <dt class="col-md-3">Profile URL</dt>
+            <dd class="col-md-9">
+                <a href="@Model.ProfileUrl"
+                   target="_blank"
+                   rel="noopener noreferrer">
+                    @Model.ProfileUrl
+                    <i class="bi bi-box-arrow-up-right"></i>
+                </a>
+            </dd>
+
+            <dt class="col-md-3">Registered On</dt>
+            <dd class="col-md-9">
+                @Model.ConnectedAt.ToLocalTime().ToString("dd MMM yyyy HH:mm")
+            </dd>
+
+            <dt class="col-md-3">Status</dt>
+            <dd class="col-md-9">
+                @if (Model.IsActive)
+                {
+                    <span class="badge bg-success">Active</span>
+                }
+                else
+                {
+                    <span class="badge bg-secondary">Inactive</span>
+                }
+            </dd>
+
+        </dl>
+
+    </div>
+</div>
+
+<!-- Collection information will be connected when the first
+     platform-specific collector is implemented. -->
+<div class="card mt-4">
+    <div class="card-header bg-transparent py-3">
+        <h5 class="mb-0">Data Collection</h5>
+    </div>
+
+    <div class="card-body">
+
+        @if (Model.Platform.Equals("YouTube",
+                StringComparison.OrdinalIgnoreCase))
+        {
+            <p class="text-muted">
+                Inspect the registered YouTube channel using the
+                dedicated Chrome browser connection.
+            </p>
+
+            <form asp-controller="SocialMedia"
+                  asp-action="ExtractYouTubeInfo"
+                  asp-route-id="@Model.Id"
+                  method="post">
+
+                @Html.AntiForgeryToken()
+
+                <button type="submit" class="btn btn-primary">
+                    <i class="bi bi-search me-1"></i>
+                    Extract Channel Information
+                </button>
+            </form>
+        }
+        else
+        {
+            <h6>Collection not available</h6>
+            <p class="text-muted mb-0">
+                Collection is not yet implemented for this platform.
+            </p>
+        }
+
+        @if (ViewBag.CollectionError != null)
+        {
+            <div class="alert alert-danger mt-3 mb-0">
+                @ViewBag.CollectionError
+            </div>
+        }
+
+        @if (ViewBag.ExtractionResult is
+                SocialWebIntelligence.Core.DTOs.YouTubeBrowserPageResult result)
+        {
+            <hr />
+
+            <h6 class="mb-3">Extraction Result</h6>
+
+            <dl class="row">
+                <dt class="col-md-3">Page Title</dt>
+                <dd class="col-md-9">@result.PageTitle</dd>
+
+                <dt class="col-md-3">Final URL</dt>
+                <dd class="col-md-9">
+                    <a href="@result.FinalUrl"
+                       target="_blank"
+                       rel="noopener noreferrer">
+                        @result.FinalUrl
+                    </a>
+                </dd>
+
+                <dt class="col-md-3">HTTP Status</dt>
+                <dd class="col-md-9">@result.StatusCode</dd>
+
+                <dt class="col-md-3">HTML Length</dt>
+                <dd class="col-md-9">@result.Html.Length characters</dd>
+            </dl>
+
+            <h6 class="mt-3">Visible Page Text</h6>
+
+            <div class="border rounded p-3"
+                 style="max-height: 400px; overflow-y: auto; white-space: pre-wrap; overflow-wrap: anywhere;">
+                @result.VisibleText
+            </div>
+        }
+    </div>
+</div>

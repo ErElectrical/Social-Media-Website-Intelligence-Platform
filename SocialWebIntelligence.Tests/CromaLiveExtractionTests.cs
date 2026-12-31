@@ -37,12 +37,18 @@ public class CromaLiveExtractionTests
            .Create(builder => { })
            .CreateLogger<HttpClientWebsiteContentProvider>();
 
+        var loggercdp = LoggerFactory
+           .Create(builder => { })
+           .CreateLogger<CdpWebsiteContentProvider>();
+
 
         var httpProvider =
             new HttpClientWebsiteContentProvider(httpClient,logger);
 
         var playwrightprovider =
             new PlaywrightWebsiteContentProvider();
+
+        var cdp = new CdpWebsiteContentProvider(loggercdp);
 
         // Create a logger without requiring an additional logging provider.
         using var loggerFactory = LoggerFactory.Create(builder => { });
@@ -51,7 +57,7 @@ public class CromaLiveExtractionTests
 
         var extractor = new HtmlProductExtractor(
             httpProvider,
-            playwrightprovider,
+            cdp,
             loggerprod);
 
         const string productUrl =

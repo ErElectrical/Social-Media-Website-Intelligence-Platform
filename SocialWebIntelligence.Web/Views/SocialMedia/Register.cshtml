@@ -1,0 +1,157 @@
+﻿@model SocialWebIntelligence.Web.ViewModels.SocialMedia.SocialMediaAccountRegisterViewModel
+
+@{
+    ViewData["Title"] = "Register Social Media Account";
+}
+
+<!--
+    SOCIAL MEDIA ACCOUNT REGISTRATION
+
+    PURPOSE:
+    Collect the basic identity and ownership information for a social profile.
+
+    FUTURE EXTENSION POINTS:
+    1. Add platform-specific registration fields when a platform requires them.
+    2. Add OAuth authorization as a separate operation.
+    3. Add profile verification and platform ID discovery.
+    4. Do not put platform API collection logic in this view.
+-->
+
+<div class="page-header">
+    <div>
+        <h1>Register Social Media Account</h1>
+        <p class="text-muted mb-0">
+            Register your own social media account or a public competitor profile.
+        </p>
+    </div>
+</div>
+
+<div class="card mt-4">
+    <div class="card-header bg-transparent py-3">
+        <h5 class="mb-0">Account Information</h5>
+    </div>
+
+    <div class="card-body p-4">
+
+        <form asp-controller="SocialMedia"
+              asp-action="Register"
+              method="post">
+
+            @Html.AntiForgeryToken()
+
+            <div asp-validation-summary="ModelOnly"
+                 class="text-danger mb-3"></div>
+
+            <!-- Platform selection -->
+            <div class="mb-3">
+                <label asp-for="Platform" class="form-label"></label>
+
+                <select asp-for="Platform" class="form-select">
+                    <option value="YouTube">YouTube</option>
+                    <option value="Facebook">Facebook</option>
+                    <option value="Instagram">Instagram</option>
+                    <option value="Reddit">Reddit</option>
+                    <option value="Quora">Quora</option>
+                </select>
+
+                <span asp-validation-for="Platform"
+                      class="text-danger"></span>
+            </div>
+
+            <!-- Account ownership type -->
+            <div class="mb-3">
+                <label asp-for="AccountType" class="form-label">
+                    Account Purpose
+                </label>
+
+                <select asp-for="AccountType" class="form-select">
+                    <option value="Own">My Account</option>
+                    <option value="Competitor">Competitor Account</option>
+                </select>
+
+                <span asp-validation-for="AccountType"
+                      class="text-danger"></span>
+
+                <div class="form-text">
+                    Choose whether this is your own account or a public
+                    account you want to monitor.
+                </div>
+            </div>
+
+            <!-- Account display name -->
+            <div class="mb-3">
+                <label asp-for="AccountName" class="form-label"></label>
+
+                <input asp-for="AccountName"
+                       class="form-control"
+                       placeholder="Enter channel, page or profile name" />
+
+                <span asp-validation-for="AccountName"
+                      class="text-danger"></span>
+            </div>
+
+            <!-- Public profile URL -->
+            <div class="mb-3">
+                <label asp-for="ProfileUrl" class="form-label"></label>
+
+                <input asp-for="ProfileUrl"
+                       class="form-control"
+                       placeholder="https://..." />
+
+                <span asp-validation-for="ProfileUrl"
+                      class="text-danger"></span>
+            </div>
+
+            <!-- Optional description -->
+            <div class="mb-3">
+                <label asp-for="Description" class="form-label"></label>
+
+                <textarea asp-for="Description"
+                          class="form-control"
+                          rows="3"
+                          placeholder="Optional notes about this account"></textarea>
+
+                <span asp-validation-for="Description"
+                      class="text-danger"></span>
+            </div>
+
+            <!-- Only PlatformAdmin can assign account ownership to a client. -->
+            @if (User.IsInRole("PlatformAdmin"))
+            {
+                <div class="mb-3">
+                    <label asp-for="ClientId" class="form-label"></label>
+
+                    <select asp-for="ClientId"
+                            asp-items="ViewBag.Clients"
+                            class="form-select">
+                        <option value="">Select a client</option>
+                    </select>
+
+                    <span asp-validation-for="ClientId"
+                          class="text-danger"></span>
+                </div>
+            }
+
+            <hr />
+
+            <div class="d-flex gap-2">
+                <button type="submit" class="btn btn-primary">
+                    <i class="bi bi-check-lg me-1"></i>
+                    Register Account
+                </button>
+
+                <a asp-controller="SocialMedia"
+                   asp-action="Index"
+                   class="btn btn-outline-secondary">
+                    Cancel
+                </a>
+            </div>
+
+        </form>
+
+    </div>
+</div>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+}

@@ -179,6 +179,7 @@ public class SocialWebIntelligenceDbContext : IdentityDbContext<ApplicationUser>
                 .OnDelete(DeleteBehavior.Restrict);
         });
 
+
         modelBuilder.Entity<SocialMediaAccount>(entity =>
         {
             entity.HasKey(x => x.Id);
@@ -187,30 +188,54 @@ public class SocialWebIntelligenceDbContext : IdentityDbContext<ApplicationUser>
                 .HasMaxLength(30)
                 .IsRequired();
 
+            entity.Property(x => x.AccountType)
+                .HasMaxLength(20)
+                .IsRequired();
+
             entity.Property(x => x.AccountName)
                 .HasMaxLength(200)
                 .IsRequired();
 
-            entity.Property(x => x.PlatformAccountId)
-                .HasMaxLength(100)
+            entity.Property(x => x.ProfileUrl)
+                .HasMaxLength(2048)
                 .IsRequired();
 
+            // PlatformAccountId is optional until platform-specific
+            // identification is implemented.
+            entity.Property(x => x.PlatformAccountId)
+                .HasMaxLength(100);
+
+            // Tokens are optional because public profiles can be registered
+            // without OAuth authorization.
             entity.Property(x => x.AccessTokenEncrypted)
-                .HasColumnType("longtext")
-                .IsRequired();
+                .HasColumnType("longtext");
+
+            entity.Property(x => x.Description)
+                .HasMaxLength(500);
 
             entity.HasOne<Client>()
                 .WithMany()
                 .HasForeignKey(x => x.ClientId)
                 .OnDelete(DeleteBehavior.Restrict);
 
+            // Prevent duplicate platform IDs within the same tenant.
             entity.HasIndex(x => new
             {
                 x.ClientId,
                 x.Platform,
                 x.PlatformAccountId
             }).IsUnique();
+
+            // Prevent the same profile URL from being registered twice
+            // under the same client and platform.
+            entity.HasIndex(x => new
+            {
+                x.ClientId,
+                x.Platform,
+                x.ProfileUrl
+            }).IsUnique();
         });
+
 
 
         // Competitor company configuration

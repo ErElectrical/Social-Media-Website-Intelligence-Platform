@@ -1,152 +1,275 @@
-﻿@{
+﻿```cshtml
+@model SocialWebIntelligence.Web.ViewModels.SocialMedia.SocialMediaDashboardViewModel
+
+@{
     ViewData["Title"] = "Social Media Intelligence";
 }
 
-<div class="page-header">
+<!--
+    SOCIAL MEDIA INTELLIGENCE DASHBOARD
+
+    PURPOSE:
+    Displays registered social media accounts belonging to the
+    current tenant. PlatformAdmin can see accounts across clients.
+
+    DATA SOURCE:
+    SocialMediaController.Index() supplies the dashboard ViewModel.
+
+    FUTURE EXTENSION POINTS:
+    1. Add platform-specific account statistics.
+    2. Add last synchronization and monitoring status.
+    3. Add account-level monitoring actions.
+    4. Keep collection logic outside this view.
+-->
+
+<div class="page-header d-flex justify-content-between align-items-center flex-wrap gap-3">
     <div>
         <h1>Social Media Intelligence</h1>
-        <p>
-            Connect and manage your social media accounts from one place.
-            Monitor activity and automate your social media operations.
-        </p>
-    </div>
-</div>
-
-<!-- Social account connection options -->
-<div class="row g-4 mb-4">
-
-    <!-- Facebook integration card -->
-    <div class="col-md-6">
-        <div class="card h-100">
-            <div class="card-body p-4">
-
-                <div class="d-flex align-items-center mb-3">
-                    <div class="me-3">
-                        <i class="bi bi-facebook fs-1 text-primary"></i>
-                    </div>
-
-                    <div>
-                        <h5 class="mb-1">Facebook Pages</h5>
-                        <span class="text-muted small">
-                            Meta Graph API integration
-                        </span>
-                    </div>
-                </div>
-
-                <p class="text-muted">
-                    Connect authorized Facebook Pages to retrieve
-                    Page information, access permitted posts and
-                    manage publishing operations.
-                </p>
-
-                <!-- OAuth connection will be implemented in the next step -->
-                <button class="btn btn-primary" disabled>
-                    <i class="bi bi-link-45deg me-1"></i>
-                    Connect Facebook
-                </button>
-
-                <span class="text-muted small ms-2">
-                    Integration setup pending
-                </span>
-
-            </div>
-        </div>
-    </div>
-
-    <!-- Instagram integration card -->
-    <div class="col-md-6">
-        <div class="card h-100">
-            <div class="card-body p-4">
-
-                <div class="d-flex align-items-center mb-3">
-                    <div class="me-3">
-                        <i class="bi bi-instagram fs-1"
-                           style="color: #C13584;"></i>
-                    </div>
-
-                    <div>
-                        <h5 class="mb-1">Instagram Professional</h5>
-                        <span class="text-muted small">
-                            Meta Instagram API integration
-                        </span>
-                    </div>
-                </div>
-
-                <p class="text-muted">
-                    Connect eligible Instagram Professional accounts
-                    to manage media, retrieve available insights
-                    and automate publishing.
-                </p>
-
-                <!-- Instagram connection will reuse the Meta integration -->
-                <button class="btn btn-outline-primary" disabled>
-                    <i class="bi bi-link-45deg me-1"></i>
-                    Connect Instagram
-                </button>
-
-                <span class="text-muted small ms-2">
-                    Integration setup pending
-                </span>
-
-            </div>
-        </div>
-    </div>
-
-</div>
-
-<!-- Connected social accounts -->
-<div class="card mb-4">
-    <div class="card-header bg-transparent py-3">
-        <h5 class="mb-0">Connected Accounts</h5>
-    </div>
-
-    <div class="card-body text-center py-5">
-
-        <i class="bi bi-share fs-1 text-muted"></i>
-
-        <h6 class="mt-3">No social accounts connected</h6>
-
         <p class="text-muted mb-0">
-            Your connected Facebook and Instagram accounts
-            will appear here.
+            Manage social media accounts, monitor competitors and understand
+            activity across multiple social platforms.
         </p>
-
     </div>
+
+    <a asp-controller="SocialMedia"
+       asp-action="Register"
+       class="btn btn-primary">
+        <i class="bi bi-plus-lg me-1"></i>
+        Register Social Media Account
+    </a>
 </div>
 
-<!-- Future social media capabilities -->
-<div class="card">
-    <div class="card-header bg-transparent py-3">
-        <h5 class="mb-0">Social Media Capabilities</h5>
+<!-- Dashboard statistics are calculated from registered account records.
+     Active accounts are not necessarily being monitored yet. -->
+<div class="row g-3 my-4">
+
+    <div class="col-md-4">
+        <div class="card h-100">
+            <div class="card-body p-4">
+                <div class="d-flex justify-content-between align-items-center">
+                    <div>
+                        <p class="text-muted mb-1">Registered Accounts</p>
+                        <h3 class="mb-0">@Model.TotalAccounts</h3>
+                    </div>
+                    <i class="bi bi-person-video3 fs-2 text-primary"></i>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-md-4">
+        <div class="card h-100">
+            <div class="card-body p-4">
+                <div class="d-flex justify-content-between align-items-center">
+                    <div>
+                        <p class="text-muted mb-1">Platforms</p>
+                        <h3 class="mb-0">@Model.TotalPlatforms</h3>
+                    </div>
+                    <i class="bi bi-grid fs-2 text-primary"></i>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-md-4">
+        <div class="card h-100">
+            <div class="card-body p-4">
+                <div class="d-flex justify-content-between align-items-center">
+                    <div>
+                        <p class="text-muted mb-1">Active Accounts</p>
+                        <h3 class="mb-0">@Model.ActiveAccounts</h3>
+                    </div>
+                    <i class="bi bi-activity fs-2 text-primary"></i>
+                </div>
+            </div>
+        </div>
+    </div>
+
+</div>
+
+<!-- Registered account list.
+     Display an empty state only when the current user has no visible accounts. -->
+<div class="card mb-4">
+
+    <div class="card-header bg-transparent py-3 d-flex justify-content-between align-items-center">
+        <h5 class="mb-0">Registered Social Media Accounts</h5>
+
+        <a asp-controller="SocialMedia"
+           asp-action="Register"
+           class="btn btn-sm btn-outline-primary">
+            <i class="bi bi-plus-lg me-1"></i>
+            Add Account
+        </a>
     </div>
 
     <div class="card-body">
+
+        @if (Model.Accounts.Any())
+        {
+            <div class="table-responsive">
+                <table class="table table-hover align-middle mb-0">
+                    <thead>
+                        <tr>
+                            <th>Platform</th>
+                            <th>Account Name</th>
+                            <th>Account Type</th>
+                            <th>Profile URL</th>
+                            <th>Registered On</th>
+                            <th>Status</th>
+                        </tr>
+                    </thead>
+
+                    <tbody>
+                        @foreach (var account in Model.Accounts)
+                        {
+                            <tr>
+                                <td>
+                                    <span class="fw-semibold">
+                                        @account.Platform
+                                    </span>
+                                </td>
+
+                                @* <td>
+                                    @account.AccountName
+                                </td> *@
+
+                                <td>
+                                    <a asp-controller="SocialMedia"
+                                       asp-action="Details"
+                                       asp-route-id="@account.Id"
+                                       class="fw-semibold text-decoration-none">
+                                        @account.AccountName
+                                    </a>
+                                </td>
+
+                                <td>
+                                    @account.AccountType
+                                </td>
+
+                                <td>
+                                    <a href="@account.ProfileUrl"
+                                       target="_blank"
+                                       rel="noopener noreferrer">
+                                        View Profile
+                                        <i class="bi bi-box-arrow-up-right small"></i>
+                                    </a>
+                                </td>
+
+                                <td>
+                                    @account.ConnectedAt.ToLocalTime().ToString("dd MMM yyyy")
+                                </td>
+
+                                <td>
+                                    @if (account.IsActive)
+                                    {
+                                        <span class="badge bg-success">
+                                            Active
+                                        </span>
+                                    }
+                                    else
+                                    {
+                                        <span class="badge bg-secondary">
+                                            Inactive
+                                        </span>
+                                    }
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+        else
+        {
+            <div class="text-center py-5">
+                <i class="bi bi-share fs-1 text-muted"></i>
+
+                <h5 class="mt-3">No social media accounts registered</h5>
+
+                <p class="text-muted mb-3">
+                    Start by registering your own social media account or adding
+                    a competitor account that you want to monitor.
+                </p>
+
+                <a asp-controller="SocialMedia"
+                   asp-action="Register"
+                   class="btn btn-primary">
+                    Register Your First Account
+                </a>
+            </div>
+        }
+
+    </div>
+</div>
+
+<!-- Platform overview.
+     This is a list of supported/planned platforms, not live connection status. -->
+<div class="card">
+
+    <div class="card-header bg-transparent py-3">
+        <h5 class="mb-0">Social Media Platforms</h5>
+    </div>
+
+    <div class="card-body">
+
+        <p class="text-muted small mb-4">
+            Manage intelligence across different social media platforms
+            through a unified interface.
+        </p>
+
         <div class="row g-4">
 
-            <div class="col-md-4">
-                <i class="bi bi-graph-up fs-4 text-primary"></i>
-                <h6 class="mt-2">Social Analytics</h6>
-                <p class="text-muted small mb-0">
-                    Track account performance and engagement.
-                </p>
+            <div class="col-md-4 col-lg-3">
+                <div class="d-flex align-items-center">
+                    <i class="bi bi-youtube fs-2 text-danger me-3"></i>
+                    <div>
+                        <h6 class="mb-0">YouTube</h6>
+                        <small class="text-muted">Video platform</small>
+                    </div>
+                </div>
             </div>
 
-            <div class="col-md-4">
-                <i class="bi bi-calendar-check fs-4 text-primary"></i>
-                <h6 class="mt-2">Publishing Automation</h6>
-                <p class="text-muted small mb-0">
-                    Schedule and publish social media content.
-                </p>
+            <div class="col-md-4 col-lg-3">
+                <div class="d-flex align-items-center">
+                    <i class="bi bi-facebook fs-2 text-primary me-3"></i>
+                    <div>
+                        <h6 class="mb-0">Facebook</h6>
+                        <small class="text-muted">Social network</small>
+                    </div>
+                </div>
             </div>
 
-            <div class="col-md-4">
-                <i class="bi bi-activity fs-4 text-primary"></i>
-                <h6 class="mt-2">Social Monitoring</h6>
-                <p class="text-muted small mb-0">
-                    Monitor supported posts and social activity.
-                </p>
+            <div class="col-md-4 col-lg-3">
+                <div class="d-flex align-items-center">
+                    <i class="bi bi-instagram fs-2 me-3" style="color: #C13584;"></i>
+                    <div>
+                        <h6 class="mb-0">Instagram</h6>
+                        <small class="text-muted">Photo and video sharing</small>
+                    </div>
+                </div>
+            </div>
+
+            <div class="col-md-4 col-lg-3">
+                <div class="d-flex align-items-center">
+                    <i class="bi bi-reddit fs-2 text-danger me-3"></i>
+                    <div>
+                        <h6 class="mb-0">Reddit</h6>
+                        <small class="text-muted">Community platform</small>
+                    </div>
+                </div>
+            </div>
+
+            <div class="col-md-4 col-lg-3">
+                <div class="d-flex align-items-center">
+                    <i class="bi bi-chat-square-text fs-2 text-danger me-3"></i>
+                    <div>
+                        <h6 class="mb-0">Quora</h6>
+                        <small class="text-muted">Question and answer platform</small>
+                    </div>
+                </div>
             </div>
 
         </div>
     </div>
 </div>
+```

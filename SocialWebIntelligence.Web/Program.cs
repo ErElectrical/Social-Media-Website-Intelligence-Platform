@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using SocialWebIntelligence.Infrastructure.Collectors.CompetitorPrice;
+using SocialWebIntelligence.Infrastructure.Collectors.SocialMedia.YouTube;
 using SocialWebIntelligence.Infrastructure.Collectors.Websites;
 using SocialWebIntelligence.Infrastructure.Collectors.WebSites;
 using SocialWebIntelligence.Infrastructure.Data;
@@ -119,6 +120,9 @@ builder.Services.AddScoped<GeneralPagePersistenceService>();
 builder.Services.AddScoped<
     IUserClaimsPrincipalFactory<ApplicationUser>,
     ApplicationUserClaimsPrincipalFactory>();
+
+
+builder.Services.AddTransient<YouTubeCdpBrowserProvider>();
 
 //builder.Services.AddHttpClient<HttpClientWebsiteContentProvider>();
 

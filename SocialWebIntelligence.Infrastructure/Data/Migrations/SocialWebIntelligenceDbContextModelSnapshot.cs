@@ -415,7 +415,6 @@ namespace SocialWebIntelligence.Infrastructure.Data.Migrations
                     MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<int>("Id"));
 
                     b.Property<string>("AccessTokenEncrypted")
-                        .IsRequired()
                         .HasColumnType("longtext");
 
                     b.Property<string>("AccountName")
@@ -423,11 +422,20 @@ namespace SocialWebIntelligence.Infrastructure.Data.Migrations
                         .HasMaxLength(200)
                         .HasColumnType("varchar(200)");
 
+                    b.Property<string>("AccountType")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("varchar(20)");
+
                     b.Property<int>("ClientId")
                         .HasColumnType("int");
 
                     b.Property<DateTime>("ConnectedAt")
                         .HasColumnType("datetime(6)");
+
+                    b.Property<string>("Description")
+                        .HasMaxLength(500)
+                        .HasColumnType("varchar(500)");
 
                     b.Property<bool>("IsActive")
                         .HasColumnType("tinyint(1)");
@@ -441,9 +449,13 @@ namespace SocialWebIntelligence.Infrastructure.Data.Migrations
                         .HasColumnType("varchar(30)");
 
                     b.Property<string>("PlatformAccountId")
-                        .IsRequired()
                         .HasMaxLength(100)
                         .HasColumnType("varchar(100)");
+
+                    b.Property<string>("ProfileUrl")
+                        .IsRequired()
+                        .HasMaxLength(2048)
+                        .HasColumnType("varchar(2048)");
 
                     b.Property<DateTime?>("TokenExpiresAt")
                         .HasColumnType("datetime(6)");
@@ -451,6 +463,9 @@ namespace SocialWebIntelligence.Infrastructure.Data.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("ClientId", "Platform", "PlatformAccountId")
+                        .IsUnique();
+
+                    b.HasIndex("ClientId", "Platform", "ProfileUrl")
                         .IsUnique();
 
                     b.ToTable("SocialMediaAccounts");
