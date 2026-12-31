@@ -2,7 +2,14 @@
 
 @{
     ViewData["Title"] = "Account Details";
+
+    // The persisted profile is loaded by the controller.
+    // It remains available when the user revisits this page.
+    var channelProfile =
+        ViewBag.PersistedChannelProfile as
+        SocialWebIntelligence.Core.Entities.YouTubeChannelProfile;
 }
+   
 
 <!--
     SOCIAL MEDIA ACCOUNT DETAILS
@@ -81,6 +88,8 @@
     </div>
 </div>
 
+
+
 <!-- Collection information will be connected when the first
      platform-specific collector is implemented. -->
 <div class="card mt-4">
@@ -149,8 +158,10 @@
                 <dt class="col-md-3">HTTP Status</dt>
                 <dd class="col-md-9">@result.StatusCode</dd>
 
-                <dt class="col-md-3">HTML Length</dt>
-                <dd class="col-md-9">@result.Html.Length characters</dd>
+                @* <dt class="col-md-3">HTML </dt>
+               
+
+                <dd class="col-md-9">@result.Html</dd> *@
             </dl>
 
             <h6 class="mt-3">Visible Page Text</h6>
@@ -162,3 +173,103 @@
         }
     </div>
 </div>
+
+@if (channelProfile != null)
+{
+    <!--
+        YOUTUBE CHANNEL PROFILE
+
+        PURPOSE:
+        Displays structured channel information collected from YouTube
+        and persisted in the database.
+
+        FUTURE EXTENSION:
+        This section can later display additional channel metrics,
+        collection history and channel change information.
+    -->
+    <div class="card mt-4">
+        <div class="card-header bg-transparent py-3">
+            <h5 class="mb-0">YouTube Channel Profile</h5>
+        </div>
+
+        <div class="card-body">
+
+            <div class="d-flex align-items-center gap-3 mb-4">
+
+                @if (!string.IsNullOrWhiteSpace(channelProfile.ProfileImageUrl))
+                {
+                    <img src="@channelProfile.ProfileImageUrl"
+                         alt="YouTube channel profile"
+                         class="rounded-circle"
+                         style="width: 90px; height: 90px; object-fit: cover;" />
+                }
+
+                <div>
+                    <h4 class="mb-1">@channelProfile.ChannelName</h4>
+
+                    @if (!string.IsNullOrWhiteSpace(channelProfile.Handle))
+                    {
+                        <p class="text-muted mb-0">@channelProfile.Handle</p>
+                    }
+                </div>
+
+            </div>
+
+            @if (!string.IsNullOrWhiteSpace(channelProfile.Description))
+            {
+                <h6>Description</h6>
+
+                <div class="border rounded p-3 mb-4"
+                     style="white-space: pre-wrap; overflow-wrap: anywhere;">
+                    @channelProfile.Description
+                </div>
+            }
+
+            <dl class="row mb-0">
+
+                <dt class="col-md-3">Channel ID</dt>
+                <dd class="col-md-9">@channelProfile.ChannelId</dd>
+
+                <dt class="col-md-3">Channel URL</dt>
+                <dd class="col-md-9">
+                    @if (!string.IsNullOrWhiteSpace(channelProfile.ChannelUrl))
+                    {
+                        <a href="@channelProfile.ChannelUrl"
+                           target="_blank"
+                           rel="noopener noreferrer">
+                            @channelProfile.ChannelUrl
+                            <i class="bi bi-box-arrow-up-right"></i>
+                        </a>
+                    }
+            </dd>
+
+            <dt class="col-md-3">Subscribers</dt>
+            <dd class="col-md-9">
+                @(channelProfile.SubscriberCountDisplay
+                                ?? channelProfile.SubscriberCount?.ToString("N0")
+                                ?? "Not available")
+                                               </dd>
+
+            <dt class="col-md-3">Videos</dt>
+            <dd class="col-md-9">
+                @(channelProfile.VideoCountDisplay
+                                ?? channelProfile.VideoCount?.ToString("N0")
+                                ?? "Not available")
+            </dd>
+
+                <dt class="col-md-3">Total Views</dt>
+                <dd class="col-md-9">
+                    @(channelProfile.TotalViews?.ToString("N0") ?? "Not available")
+                </dd>
+
+                <dt class="col-md-3">Last Collected</dt>
+                <dd class="col-md-9">
+                    @channelProfile.LastCollectedAt.ToLocalTime()
+                    .ToString("dd MMM yyyy HH:mm")
+                </dd>
+
+            </dl>
+
+        </div>
+    </div>
+}

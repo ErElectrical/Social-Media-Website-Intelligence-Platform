@@ -4,12 +4,13 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Rendering;
 using Microsoft.EntityFrameworkCore;
+using SocialWebIntelligence.Core.DTOs;
 using SocialWebIntelligence.Core.Entities;
+using SocialWebIntelligence.Infrastructure.Collectors.SocialMedia.YouTube;
 using SocialWebIntelligence.Infrastructure.Data;
 using SocialWebIntelligence.Infrastructure.Identity;
+using SocialWebIntelligence.Infrastructure.Services.SocialMedia.YouTube;
 using SocialWebIntelligence.Web.ViewModels.SocialMedia;
-using SocialWebIntelligence.Infrastructure.Collectors.SocialMedia.YouTube;
-using SocialWebIntelligence.Core.DTOs;
 
 namespace SocialWebIntelligence.Web.Controllers;
 
@@ -27,6 +28,9 @@ public class SocialMediaController : Controller
     private readonly UserManager<ApplicationUser> _userManager;
     private readonly YouTubeCdpBrowserProvider _youTubeBrowserProvider;
     private readonly IConfiguration _configuration;
+    private readonly YouTubeChannelExtractionService _youTubeChannelExtractionService;
+    private readonly YouTubeChannelPersistenceService _youTubeChannelPersistenceService;
+    private readonly ILogger<SocialMediaController> _logger;
 
     //public SocialMediaController(
     //    SocialWebIntelligenceDbContext context,
@@ -36,16 +40,29 @@ public class SocialMediaController : Controller
     //    _userManager = userManager;
     //}
 
+    /// <summary>
+    /// Receives the browser, extraction and persistence services required
+    /// for collecting YouTube channel information.
+    ///
+    /// The controller coordinates the workflow; each service retains
+    /// responsibility for its own operation.
+    /// </summary>
     public SocialMediaController(
-    SocialWebIntelligenceDbContext context,
-    UserManager<ApplicationUser> userManager,
-    YouTubeCdpBrowserProvider youTubeBrowserProvider,
-    IConfiguration configuration)
+        SocialWebIntelligenceDbContext context,
+        UserManager<ApplicationUser> userManager,
+        YouTubeCdpBrowserProvider youTubeBrowserProvider,
+        YouTubeChannelExtractionService youTubeChannelExtractionService,
+        YouTubeChannelPersistenceService youTubeChannelPersistenceService,
+        IConfiguration configuration,
+        ILogger<SocialMediaController> logger)
     {
         _context = context;
         _userManager = userManager;
         _youTubeBrowserProvider = youTubeBrowserProvider;
+        _youTubeChannelExtractionService = youTubeChannelExtractionService;
+        _youTubeChannelPersistenceService = youTubeChannelPersistenceService;
         _configuration = configuration;
+        _logger = logger;
     }
 
     /// <summary>
@@ -339,6 +356,16 @@ public class SocialMediaController : Controller
         if (account == null)
             return NotFound();
 
+        // Load the persisted YouTube profile separately from the account.
+        // This allows collected information to remain visible on normal page visits.
+        if (account.Platform.Equals("YouTube", StringComparison.OrdinalIgnoreCase))
+        {
+            ViewBag.PersistedChannelProfile = await _context.YouTubeChannelProfiles
+                .AsNoTracking()
+                .FirstOrDefaultAsync(
+                    x => x.SocialMediaAccountId == account.Id);
+        }
+
         ViewData["Title"] = account.AccountName;
         ViewData["ModuleName"] = "Social Media Intelligence";
 
@@ -347,13 +374,19 @@ public class SocialMediaController : Controller
 
 
     /// <summary>
-    /// Extracts publicly visible information from a registered YouTube page.
+    /// Collects and persists publicly visible YouTube channel information.
+    ///
+    /// WORKFLOW:
+    /// 1. Validate the registered account and its tenant ownership.
+    /// 2. Capture the YouTube page through the local CDP browser.
+    /// 3. Extract structured channel information from the captured HTML.
+    /// 4. Insert or update the channel profile in MariaDB.
     ///
     /// SECURITY:
-    /// - Only authorized users can access accounts belonging to their tenant.
+    /// - Only authorized users can access this action.
+    /// - Client users are restricted to their own ClientId.
     /// - Only YouTube URLs are accepted.
     /// - The operation uses POST with anti-forgery validation.
-    /// - Extraction results are displayed but not persisted yet.
     /// </summary>
     [HttpPost]
     [ValidateAntiForgeryToken]
@@ -367,11 +400,13 @@ public class SocialMediaController : Controller
         if (user == null)
             return Challenge();
 
-        // Retrieve the requested account while enforcing tenant isolation.
+        // Keep this query tracked because the persistence service updates
+        // the registered account's PlatformAccountId, AccountName and LastSyncedAt.
         var accountQuery = _context.SocialMediaAccounts
-            .AsNoTracking()
             .Where(x => x.Id == id);
 
+        // Enforce tenant isolation before retrieving the account.
+        // PlatformAdmin intentionally retains cross-client access.
         if (!User.IsInRole("PlatformAdmin"))
         {
             if (user.ClientId == null)
@@ -382,43 +417,54 @@ public class SocialMediaController : Controller
         }
 
         var account = await accountQuery
-            .Select(x => new SocialMediaAccountListItemViewModel
-            {
-                Id = x.Id,
-                Platform = x.Platform,
-                AccountType = x.AccountType,
-                AccountName = x.AccountName,
-                ProfileUrl = x.ProfileUrl,
-                IsActive = x.IsActive,
-                ConnectedAt = x.ConnectedAt
-            })
             .FirstOrDefaultAsync(cancellationToken);
 
         if (account == null)
             return NotFound();
 
+        // Prepare the existing Details view model.
+        // The entity itself is never passed to the view, so sensitive
+        // fields such as encrypted access tokens are not exposed.
+        var accountViewModel = new SocialMediaAccountListItemViewModel
+        {
+            Id = account.Id,
+            Platform = account.Platform,
+            AccountType = account.AccountType,
+            AccountName = account.AccountName,
+            ProfileUrl = account.ProfileUrl,
+            IsActive = account.IsActive,
+            ConnectedAt = account.ConnectedAt
+        };
+
         ViewData["Title"] = account.AccountName;
         ViewData["ModuleName"] = "Social Media Intelligence";
 
         // This collector is currently implemented only for YouTube.
-        if (!string.Equals(account.Platform, "YouTube",
+        if (!string.Equals(
+                account.Platform,
+                "YouTube",
                 StringComparison.OrdinalIgnoreCase))
         {
             ViewBag.CollectionError =
                 "Extraction is currently supported only for YouTube accounts.";
 
-            return View("Details", account);
+            return View("Details", accountViewModel);
         }
 
-        // Restrict browser navigation to known YouTube domains.
-        // This prevents a registered URL from being used to navigate
-        // to arbitrary internal services or unrelated websites.
-        if (!Uri.TryCreate(account.ProfileUrl, UriKind.Absolute, out var profileUri) ||
+        // Validate the registered URL before browser navigation.
+        // This prevents the registered URL from being used to navigate
+        // to unrelated domains or arbitrary internal services.
+        if (!Uri.TryCreate(
+                account.ProfileUrl,
+                UriKind.Absolute,
+                out var profileUri) ||
             (profileUri.Scheme != Uri.UriSchemeHttp &&
              profileUri.Scheme != Uri.UriSchemeHttps))
         {
-            ViewBag.CollectionError = "The registered profile URL is invalid.";
-            return View("Details", account);
+            ViewBag.CollectionError =
+                "The registered profile URL is invalid.";
+
+            return View("Details", accountViewModel);
         }
 
         var host = profileUri.Host;
@@ -433,35 +479,67 @@ public class SocialMediaController : Controller
             ViewBag.CollectionError =
                 "The registered URL does not belong to YouTube.";
 
-            return View("Details", account);
+            return View("Details", accountViewModel);
         }
 
         try
         {
-            // Use the configured local Chrome CDP endpoint.
+            // STEP 1: Capture the YouTube page using the existing CDP browser.
             var cdpEndpoint = _configuration["YouTube:CdpEndpoint"]
                               ?? "http://127.0.0.1:9222";
 
-            var result = await _youTubeBrowserProvider.InspectPageAsync(
+            var browserResult = await _youTubeBrowserProvider.InspectPageAsync(
                 cdpEndpoint,
                 account.ProfileUrl,
                 cancellationToken);
 
-            // Keep the result in memory for display.
-            // Database persistence will be implemented separately.
-            ViewBag.ExtractionResult = result;
+            // STEP 2: Convert the captured HTML into structured channel data.
+            // The extraction service is independent of browser automation,
+            // so the same parser can later be reused with another HTML source.
+            var channelProfileDto =
+                _youTubeChannelExtractionService.Extract(browserResult.Html);
+
+            // STEP 3: Insert a new profile or update the existing profile.
+            // The persistence service also synchronizes the registered
+            // account's platform ID, account name and last-sync timestamp.
+            var savedProfile = await _youTubeChannelPersistenceService.SaveAsync(
+                account,
+                channelProfileDto,
+                cancellationToken);
+
+            // STEP 4: Supply the results to the Details view.
+            // The profile entity is supplied separately from the account
+            // view model so the view can display the newly collected data.
+            accountViewModel.AccountName = account.AccountName;
+
+            ViewData["Title"] = account.AccountName;
+            ViewBag.ExtractionResult = browserResult;
+            ViewBag.PersistedChannelProfile = savedProfile;
+
+            TempData["SuccessMessage"] =
+                "YouTube channel information extracted and saved successfully.";
         }
         catch (OperationCanceledException)
             when (cancellationToken.IsCancellationRequested)
         {
+            // Preserve request cancellation instead of reporting it as
+            // an ordinary extraction or database failure.
             throw;
         }
         catch (Exception ex)
         {
+            // Keep detailed exception information in server logs.
+            // Do not expose internal exception messages or infrastructure
+            // details to the browser.
+            _logger.LogError(
+                ex,
+                "YouTube extraction or persistence failed for social media account {AccountId}.",
+                id);
+
             ViewBag.CollectionError =
-                $"YouTube extraction failed: {ex.Message}";
+                "YouTube extraction or saving failed. Check the application logs for details.";
         }
 
-        return View("Details", account);
+        return View("Details", accountViewModel);
     }
 }

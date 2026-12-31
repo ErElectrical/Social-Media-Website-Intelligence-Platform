@@ -52,6 +52,9 @@ public class SocialWebIntelligenceDbContext : IdentityDbContext<ApplicationUser>
 
     public DbSet<Client> Clients => Set<Client>();
 
+    public DbSet<YouTubeChannelProfile> YouTubeChannelProfiles =>
+    Set<YouTubeChannelProfile>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
@@ -433,6 +436,62 @@ public class SocialWebIntelligenceDbContext : IdentityDbContext<ApplicationUser>
                 x.CompetitorWebsiteId,
                 x.CollectedAt
             });
+        });
+
+
+        // -------------------------------------------------------
+        // YouTube Channel Profile Configuration
+        // -------------------------------------------------------
+        modelBuilder.Entity<YouTubeChannelProfile>(entity =>
+        {
+            entity.HasKey(x => x.Id);
+
+            entity.Property(x => x.ChannelId)
+                .HasMaxLength(100)
+                .IsRequired();
+
+            entity.Property(x => x.ChannelName)
+                .HasMaxLength(200)
+                .IsRequired();
+
+            entity.Property(x => x.Handle)
+                .HasMaxLength(100);
+
+            entity.Property(x => x.ChannelUrl)
+                .HasMaxLength(2048)
+                .IsRequired();
+
+            entity.Property(x => x.Description)
+                .HasColumnType("longtext");
+
+            entity.Property(x => x.ProfileImageUrl)
+                .HasMaxLength(2048);
+
+            entity.Property(x => x.BannerImageUrl)
+                .HasMaxLength(2048);
+
+            entity.Property(x => x.SubscriberCountDisplay)
+                .HasMaxLength(50);
+
+            entity.Property(x => x.VideoCountDisplay)
+                .HasMaxLength(50);
+
+            entity.Property(x => x.LastCollectedAt)
+                .IsRequired();
+
+            // One registered account has at most one latest YouTube profile.
+            entity.HasOne(x => x.SocialMediaAccount)
+                .WithOne()
+                .HasForeignKey<YouTubeChannelProfile>(
+                    x => x.SocialMediaAccountId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            entity.HasIndex(x => x.SocialMediaAccountId)
+                .IsUnique();
+
+            // Channel IDs should not be duplicated across registered
+            // accounts within the same platform.
+            entity.HasIndex(x => x.ChannelId);
         });
 
 

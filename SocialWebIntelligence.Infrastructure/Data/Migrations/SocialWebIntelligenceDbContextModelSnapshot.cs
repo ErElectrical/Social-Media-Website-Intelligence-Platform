@@ -610,6 +610,77 @@ namespace SocialWebIntelligence.Infrastructure.Data.Migrations
                     b.ToTable("WebsiteCollectionChanges");
                 });
 
+            modelBuilder.Entity("SocialWebIntelligence.Core.Entities.YouTubeChannelProfile", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("BannerImageUrl")
+                        .HasMaxLength(2048)
+                        .HasColumnType("varchar(2048)");
+
+                    b.Property<string>("ChannelId")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("varchar(100)");
+
+                    b.Property<string>("ChannelName")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("varchar(200)");
+
+                    b.Property<string>("ChannelUrl")
+                        .IsRequired()
+                        .HasMaxLength(2048)
+                        .HasColumnType("varchar(2048)");
+
+                    b.Property<string>("Description")
+                        .HasColumnType("longtext");
+
+                    b.Property<string>("Handle")
+                        .HasMaxLength(100)
+                        .HasColumnType("varchar(100)");
+
+                    b.Property<DateTime>("LastCollectedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<string>("ProfileImageUrl")
+                        .HasMaxLength(2048)
+                        .HasColumnType("varchar(2048)");
+
+                    b.Property<int>("SocialMediaAccountId")
+                        .HasColumnType("int");
+
+                    b.Property<long?>("SubscriberCount")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("SubscriberCountDisplay")
+                        .HasMaxLength(50)
+                        .HasColumnType("varchar(50)");
+
+                    b.Property<long?>("TotalViews")
+                        .HasColumnType("bigint");
+
+                    b.Property<long?>("VideoCount")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("VideoCountDisplay")
+                        .HasMaxLength(50)
+                        .HasColumnType("varchar(50)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ChannelId");
+
+                    b.HasIndex("SocialMediaAccountId")
+                        .IsUnique();
+
+                    b.ToTable("YouTubeChannelProfiles");
+                });
+
             modelBuilder.Entity("SocialWebIntelligence.Infrastructure.Identity.ApplicationUser", b =>
                 {
                     b.Property<string>("Id")
@@ -824,6 +895,17 @@ namespace SocialWebIntelligence.Infrastructure.Data.Migrations
                         .HasForeignKey("WebsiteCollectionId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("SocialWebIntelligence.Core.Entities.YouTubeChannelProfile", b =>
+                {
+                    b.HasOne("SocialWebIntelligence.Core.Entities.SocialMediaAccount", "SocialMediaAccount")
+                        .WithOne()
+                        .HasForeignKey("SocialWebIntelligence.Core.Entities.YouTubeChannelProfile", "SocialMediaAccountId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("SocialMediaAccount");
                 });
 
             modelBuilder.Entity("SocialWebIntelligence.Infrastructure.Identity.ApplicationUser", b =>

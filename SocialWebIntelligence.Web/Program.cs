@@ -7,6 +7,7 @@ using SocialWebIntelligence.Infrastructure.Collectors.Websites;
 using SocialWebIntelligence.Infrastructure.Collectors.WebSites;
 using SocialWebIntelligence.Infrastructure.Data;
 using SocialWebIntelligence.Infrastructure.Identity;
+using SocialWebIntelligence.Infrastructure.Services.SocialMedia.YouTube;
 using SocialWebIntelligence.Infrastructure.SocialMedia.Security;
 using SocialWebIntelligence.Web.Identity;
 using System.Net;
@@ -193,6 +194,15 @@ builder.Services.AddTransient<IWebsiteContentProvider>(provider =>
 // Registers the contact information normalizer.
 // Transient lifetime is suitable because this class has no internal state.
 builder.Services.AddTransient<ContactInformationNormalizer>();
+
+// Persists extracted YouTube channel profiles.
+// Scoped lifetime matches the DbContext lifetime.
+builder.Services.AddScoped<YouTubeChannelPersistenceService>();
+
+
+// Extracts structured channel profile information from captured YouTube HTML.
+// Kept separate from browser automation so the parser can be reused.
+builder.Services.AddTransient<YouTubeChannelExtractionService>();
 
 // Configure ASP.NET Core Data Protection.
 // The application name ensures that the application uses a consistent
