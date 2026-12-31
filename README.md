@@ -1,406 +1,228 @@
 # SocialWebIntelligence
 
-**SocialWebIntelligence** is a .NET-based website intelligence and
-monitoring application. It is being developed as a portfolio project to
-collect publicly accessible information from registered company
-websites, store structured snapshots, and identify changes between
-collections.
-
-The current development focus is **Website Contact Intelligence** and
-**About-page history/change detection**.
-
-> **Project status:** In development. Some capabilities described below
-> are implemented or under development; see the feature status section.
-> Do not treat planned capabilities as production-ready.
-
-## Table of contents
-
--   [Goals](#goals)
--   [Current capabilities](#current-capabilities)
--   [Technology stack](#technology-stack)
--   [Solution structure](#solution-structure)
--   [How collection works](#how-collection-works)
--   [Database overview](#database-overview)
--   [Getting started](#getting-started)
--   [Configuration](#configuration)
--   [Build and test](#build-and-test)
--   [Development notes](#development-notes)
--   [Responsible collection](#responsible-collection)
--   [Roadmap](#roadmap)
-
-## Goals
-
-The application is intended to help users:
-
-1.  Register company websites for monitoring.
-2.  Discover relevant pages such as Contact Us and About Us.
-3.  Extract publicly available business contact details and page
-    information.
-4.  Store collection snapshots in MariaDB.
-5.  compare successive snapshots and record detected changes.
-6.  Review historical information through an ASP.NET Core MVC interface.
-7.  Export collected information for further analysis.
-
-## Current capabilities
-
-The project is being built incrementally. The following describes the
-current design and work completed so far.
-
-  -----------------------------------------------------------------------
-  Capability                          Status
-  ----------------------------------- -----------------------------------
-  Register and manage monitored       Implemented
-  sources                             
-
-  Website collection using HTTP       Implemented / under active
-  requests                            development
-
-  Contact-page discovery and          Implemented / under active
-  extraction                          development
-
-  Store Contact information as JSON   Implemented
-  snapshots                           
-
-  About-page collection and           Implemented / under active
-  persistence                         development
-
-  About-page snapshot history and     Implemented
-  details                             
-
-  Compare snapshots and identify      Implemented in persistence
-  field changes                       services; integration testing
-                                      ongoing
-
-  Persist detected changes in         Implemented in About persistence;
-  `WebsiteCollectionChanges`          verify Contact integration in the
-                                      current branch
-
-  Change History dashboard            Under development
-
-  CSV, Excel, and JSON exports        Planned
-
-  Background/Worker-based scheduled   Planned
-  collection                          
-
-  Authorized social-platform          Future scope; dependent on official
-  integrations                        API access and permissions
-  -----------------------------------------------------------------------
-
-## Technology stack
-
--   **Language:** C#
--   **Framework:** .NET 9
--   **Web application:** ASP.NET Core MVC
--   **Data access:** Entity Framework Core
--   **Database:** MariaDB
--   **Database provider:** Pomelo.EntityFrameworkCore.MySql
--   **Website parsing:** HtmlAgilityPack
--   **Testing:** xUnit and EF Core InMemory provider
--   **Development IDE:** Visual Studio 2022
-
-## Solution structure
-
-The solution contains five projects:
-
-``` text
-SocialWebIntelligence/
-│
-├── SocialWebIntelligence.sln
-│
-├── SocialWebIntelligence.Web/
-│   ├── Controllers/
-│   ├── Views/
-│   ├── wwwroot/
-│   └── Program.cs
-│
-├── SocialWebIntelligence.Core/
-│   ├── DTOs/
-│   └── Entities/
-│
-├── SocialWebIntelligence.Infrastructure/
-│   ├── Collectors/
-│   │   └── Websites/
-│   ├── Persistence/
-│   └── Migrations/
-│
-├── SocialWebIntelligence.Worker/
-│
-└── SocialWebIntelligence.Tests/
-```
-
-Responsibilities:
-
--   **Web:** MVC interface, controllers, and application entry point.
--   **Core:** Domain entities and data-transfer objects.
--   **Infrastructure:** Website collection, parsing, persistence, and
-    database integration.
--   **Worker:** Intended location for background collection processes.
--   **Tests:** Unit and integration-style tests for application
-    services.
-
-The exact subfolder layout may evolve as development continues.
-
-## How collection works
-
-The website collection workflow is designed around registered
-`MonitoredSource` records.
-
-1.  A user registers a company website and selects the Website platform.
-2.  The application discovers relevant pages from the registered
-    website.
-3.  The Contact collector requests the selected Contact page and
-    extracts available contact information.
-4.  The About collector requests the discovered About page and extracts
-    available About information.
-5.  The persistence services serialize extracted information and save
-    successful collection snapshots.
-6.  The application compares the latest extraction with the previous
-    successful snapshot.
-7.  When differences are detected, change records are associated with
-    the newly created snapshot.
-8.  The MVC interface provides access to saved history and collection
-    details.
-
-A repeated collection with an unchanged content hash can be treated as
-unchanged and does not need to create another snapshot. The first
-snapshot is the baseline for About-page comparison; subsequent
-collections can be compared against it.
-
-## Database overview
-
-The main entities currently used by the collection workflow include:
-
-### `MonitoredSources`
-
-Stores websites or other sources registered for monitoring. Fields
-include company name, platform, URL, active status, creation time, and
-last collection time.
-
-### `WebsiteCollections`
-
-Stores collection snapshots, including:
+**A modular, .NET-based intelligence platform for website monitoring, competitor price tracking, and social media data collection.**
 
--   Monitored source ID
--   Page URL and title
--   Page type (for example, `Contact` or `About`)
--   Extracted data as JSON
--   Content hash
--   HTTP status code
--   Success status and error message
--   Collection timestamp
+SocialWebIntelligence is an evolving software platform designed to collect, organize, monitor, and analyze publicly accessible information from websites and social media sources.
 
-### `WebsiteCollectionChanges`
+The project is built using **C#, ASP.NET Core, .NET 9, Entity Framework Core, and MariaDB**, with a modular architecture intended to support multiple intelligence capabilities within a shared application.
 
-Stores detected differences associated with a saved collection snapshot.
-Fields include:
+Rather than building separate tools for each use case, the goal is to develop a common platform with independent modules that can evolve and expand over time.
 
--   Website collection ID
--   Changed field
--   Change type (such as `Added`, `Removed`, or `Modified`)
--   Old value and new value
--   Detection timestamp
+> **Project status:** Active development. This repository contains implemented functionality, experimental collectors, and planned capabilities. It is a development and portfolio project, not a claim of production-ready SaaS deployment.
 
-The change-history view joins change records to their collection
-snapshots and monitored sources to display the company, page type,
-changed field, values, and detection time.
+---
 
-## Getting started
+## Table of Contents
 
-### Prerequisites
+- [Project Overview](#project-overview)
+- [Platform Modules](#platform-modules)
+  - [Website Intelligence](#1-website-intelligence)
+  - [Competitor Price Intelligence](#2-competitor-price-intelligence)
+  - [Social Media Intelligence](#3-social-media-intelligence)
+- [Architecture](#architecture)
+- [Technology Stack](#technology-stack)
+- [Data Collection Approach](#data-collection-approach)
+- [Project Structure](#project-structure)
+- [Getting Started](#getting-started)
+- [Configuration](#configuration)
+- [Running the Application](#running-the-application)
+- [Testing](#testing)
+- [Security and Responsible Collection](#security-and-responsible-collection)
+- [Current Limitations](#current-limitations)
+- [Roadmap](#roadmap)
 
-Install the following on your development machine:
+---
 
--   Windows
--   Visual Studio 2022
--   .NET 9 SDK
--   MariaDB Server
--   Git
+## Project Overview
 
-Confirm the .NET SDK is available:
+The platform is being developed around three primary intelligence capabilities:
 
-``` powershell
-dotnet --version
-```
+| Module | Purpose |
+|---|---|
+| Website Intelligence | Monitor websites, discover relevant pages, extract business information, and identify content changes. |
+| Competitor Price Intelligence | Monitor competitor products, collect pricing information, and maintain historical price observations. |
+| Social Media Intelligence | Register social media accounts and develop platform-specific data collection capabilities. |
 
-### Clone the repository
+The long-term objective is to provide a common platform for monitoring different information sources while keeping each intelligence module independently maintainable.
 
-``` powershell
-git clone <YOUR_REPOSITORY_URL>
-cd "Social Media & Website Intelligence Platform"
-```
+### Core design objectives
 
-Replace `<YOUR_REPOSITORY_URL>` with your repository's actual Git URL.
+- Modular architecture with separate intelligence modules.
+- Shared authentication and role-based access.
+- Multi-tenant data separation.
+- Reusable collection and persistence services.
+- Automated background collection.
+- Historical data storage and change tracking.
+- Extensible collectors for different websites and platforms.
 
-If you already have the project locally, open
-`SocialWebIntelligence.sln` in Visual Studio 2022 or navigate to the
-solution directory in PowerShell.
+---
 
-### Create the database
+## Platform Modules
 
-Create a MariaDB database for local development:
+### 1. Website Intelligence
 
-``` sql
-CREATE DATABASE SocialWebIntelligenceDb;
-```
+**Purpose:** Collect and monitor publicly accessible information from registered websites.
 
-Use the database name expected by your application configuration.
+Implemented capabilities include:
 
-### Configure the connection string
+- Register and manage monitored websites.
+- Discover relevant pages such as Contact, About, News, and General pages.
+- Extract website content using HTML parsing.
+- Use HTTP-based collection with Playwright fallback for browser-rendered content.
+- Support browser-based collection through Chrome DevTools Protocol (CDP).
+- Store extracted information as structured collection records.
+- Maintain historical website collection snapshots.
+- Detect changes between successive collections.
+- Track collection attempts, response status, final URL, response time, and accessibility information.
+- Persist website collection results in MariaDB.
 
-Configure the MariaDB connection string for the Web startup project. Do
-not commit database passwords or other secrets to source control.
+**Collection approach**
 
-For local development, .NET User Secrets can be used:
+The module uses different collection strategies depending on the website:
 
-``` powershell
-dotnet user-secrets init --project SocialWebIntelligence.Web
-dotnet user-secrets set "ConnectionStrings:DefaultConnection" "YOUR_CONNECTION_STRING" --project SocialWebIntelligence.Web
-```
+1. HTTP requests for ordinary HTML pages.
+2. HTML parsing using HtmlAgilityPack.
+3. Playwright for pages requiring browser rendering.
+4. CDP-based browser collection where an existing Chrome session is required.
 
-The key `DefaultConnection` is an example. If the application uses a
-different connection-string key, use the exact key referenced by its
-`Program.cs` or configuration code.
+The collection architecture is designed to allow additional extraction strategies without coupling them to the MVC interface.
 
-### Restore dependencies and apply migrations
+### 2. Competitor Price Intelligence
 
-Run these commands from the solution directory:
+**Purpose:** Collect competitor product information and maintain historical pricing data.
 
-``` powershell
-dotnet restore SocialWebIntelligence.sln
-```
+Implemented development capabilities include:
 
-Apply the Infrastructure project's EF Core migrations using the Web
-project as the startup project:
+- Register competitors.
+- Register competitor websites.
+- Associate products with competitor websites.
+- Extract product information from registered product URLs.
+- Parse structured product data from JSON-LD and metadata where available.
+- Support configurable site-specific extraction logic.
+- Store extracted product information.
+- Persist historical price observations.
+- Maintain collection attempt information.
+- Execute competitor price collection through the background Worker.
 
-``` powershell
-dotnet ef database update --project SocialWebIntelligence.Infrastructure --startup-project SocialWebIntelligence.Web
-```
+The extraction approach currently supports structured product information and selected HTML-based extraction strategies.
 
-If the `dotnet ef` command is unavailable, install the EF Core
-command-line tool:
+**Important:** Product extraction reliability depends on the target website. Some e-commerce websites restrict automated requests or return HTTP 403 and 429 responses. The platform records collection attempts, but successful extraction is not guaranteed for every website.
 
-``` powershell
-dotnet tool install --global dotnet-ef --version 9.0.0
-```
+**Planned extensions:**
 
-If it is already installed, update it when needed:
+- Product matching across competitors.
+- Price comparison dashboards.
+- Price-change alerts.
+- Availability and stock monitoring.
+- Improved extraction diagnostics and recovery strategies.
 
-``` powershell
-dotnet tool update --global dotnet-ef --version 9.0.0
-```
+### 3. Social Media Intelligence
 
-### Run the application
+**Purpose:** Build a common account-management foundation with platform-specific social media collectors.
 
-``` powershell
-dotnet run --project SocialWebIntelligence.Web
-```
+Implemented development capabilities include:
 
-Use the local URL printed in the terminal to open the application in
-your browser.
+- Social media account registration.
+- Support for classifying registered accounts as Own or Competitor.
+- Account details and management interface.
+- Tenant-aware account access.
+- Initial YouTube browser-based collection workflow.
+- YouTube page inspection using Playwright and Chrome DevTools Protocol.
 
-## Configuration
+**Current YouTube implementation**
 
-Check the Web project's configuration and startup code for the actual
-names of:
+The initial YouTube collector connects to an existing Chrome instance through CDP and uses Playwright to inspect a rendered channel page.
 
--   MariaDB connection-string key
--   Database server, port, database, and credentials
--   Any environment-specific settings
+It currently captures:
 
-Keep secrets outside committed files. Before deployment, use the hosting
-environment's secret/configuration mechanism and review database access,
-HTTPS, logging, and error handling.
+- Page title.
+- Final page URL.
+- Visible page text.
+- Rendered HTML.
+- HTTP response status.
 
-## Build and test
+This is an initial browser extraction capability. Structured channel information, historical channel records, and complete platform-specific analytics are still under development.
 
-Build the complete solution:
+**Future extensions:**
 
-``` powershell
-dotnet build SocialWebIntelligence.sln
-```
+- Structured YouTube channel information extraction.
+- Channel and video monitoring.
+- Historical social media data.
+- Additional platform-specific collectors.
+- Official API integrations where access and permissions are available.
 
-Run the automated tests:
+---
 
-``` powershell
-dotnet test SocialWebIntelligence.Tests
-```
+## Architecture
 
-The test project uses xUnit and EF Core InMemory for persistence-service
-tests. An InMemory test passing does **not** prove that MariaDB
-migrations have been applied successfully; verify the development
-database separately.
+The solution follows a layered architecture that separates the application interface, domain models, infrastructure operations, and background processing.
 
-## Development notes
+### Architectural responsibilities
 
--   Keep changes incremental and focused.
--   Preserve existing collection history and database records while
-    debugging.
--   Add or update tests when changing extraction, comparison, or
-    persistence behavior.
--   Treat the first successful About snapshot as the baseline; a later
-    collection is needed to test detected changes.
--   When testing change detection, use a local test website or another
-    website for which you have permission to test.
--   A changed page does not guarantee a change record: the relevant
-    content must be successfully extracted, its hash/comparison logic
-    must detect a difference, and the persistence path must save the
-    change record.
+| Layer | Responsibility |
+|---|---|
+| Web | ASP.NET Core MVC interface, controllers, authentication, and application workflows. |
+| Core | Shared domain entities and data-transfer objects. |
+| Infrastructure | Data access, collection services, extractors, persistence, and external integrations. |
+| Worker | Scheduled background collection and processing. |
+| Tests | Automated tests for application components and collection logic. |
 
-### Local test website
+### Architecture principles
 
-A separate `TestWebsite` folder can be used as a local test fixture with
-`index.html`, `about.html`, and `contact.html`.
+**Separation of concerns**
 
-Start it from that folder with:
+Controllers handle application requests and coordinate services. Collection and extraction logic remain outside the MVC controllers.
 
-``` powershell
-py -3.11 -m http.server 8000 --bind 127.0.0.1
-```
+**Modular collectors**
 
-Register this URL in the application:
+Website, competitor price, and social media collectors are organized independently so that platform-specific logic does not unnecessarily affect other modules.
 
-``` text
-http://127.0.0.1:8000/
-```
+**Dependency injection**
 
-The Web application/collector must run on the same computer as the test
-server for this loopback address to work. Keep the Python server running
-while collecting. Saving an HTML file makes the new content available on
-the next HTTP request, but it does not trigger collection automatically.
+Services are registered through ASP.NET Core dependency injection, allowing implementations to be replaced or extended without tightly coupling application components.
 
-## Responsible collection
+**Multi-tenant foundation**
 
-SocialWebIntelligence is intended for responsible collection of publicly
-accessible information.
+The application supports client-based data ownership and role-based access.
 
--   Respect each website's terms of service and applicable robots
-    policies.
--   Use reasonable request rates and avoid unnecessary repeated
-    requests.
--   Do not bypass authentication, paywalls, CAPTCHAs, access controls,
-    or HTTP 403 restrictions.
--   Collect only information that is publicly accessible and appropriate
-    for the project's purpose.
--   For social platforms, use official APIs and only the permissions and
-    access levels granted to the application.
--   Do not use session cookies, fake accounts, browser automation, or
-    other methods to circumvent platform restrictions.
+The intended roles include:
 
-## Roadmap
+- PlatformAdmin
+- ClientAdmin
+- ClientViewer
 
-Planned development areas include:
+Client-facing operations apply tenant filtering so that users are restricted to their own client's data, while PlatformAdmin operations can access cross-client data where authorized.
 
-1.  Complete and validate Contact and About collection workflows.
-2.  Complete the Website Change History dashboard.
-3.  Improve page discovery and extraction reliability.
-4.  Add historical snapshot browsing and change details.
-5.  Add CSV, Excel, and JSON exports.
-6.  Add background collection through the Worker project.
-7.  Consider additional website pages and authorized social-platform API
-    integrations.
+**Background processing**
 
-------------------------------------------------------------------------
+The Worker project runs scheduled collection cycles independently of normal MVC requests.
 
-**SocialWebIntelligence** is an evolving portfolio project. Features,
-architecture, and setup instructions may change as implementation
-progresses.
+The collection interval is configurable through:
+
+`Worker:CollectionIntervalMinutes`
+
+The default interval in the current Worker implementation is 360 minutes.
+
+---
+
+## Technology Stack
+
+| Technology | Usage |
+|---|---|
+| C# | Primary programming language |
+| .NET 9 | Application framework |
+| ASP.NET Core MVC | Web application |
+| Entity Framework Core | ORM and database access |
+| MariaDB | Relational database |
+| Pomelo.EntityFrameworkCore.MySql | MariaDB/MySQL EF Core provider |
+| Microsoft.AspNetCore.Identity | Authentication and role management |
+| HtmlAgilityPack | HTML parsing |
+| Microsoft.Playwright | Browser automation and rendered-page collection |
+| Chrome DevTools Protocol | Connection to an existing Chrome browser |
+| xUnit | Automated testing |
+
+The application is primarily implemented in C# and .NET. Python is used only where appropriate for local development and testing utilities.
+
+---
+
+## Data Collection
