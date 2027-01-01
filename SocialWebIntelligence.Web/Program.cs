@@ -204,19 +204,31 @@ builder.Services.AddScoped<YouTubeChannelPersistenceService>();
 // Kept separate from browser automation so the parser can be reused.
 builder.Services.AddTransient<YouTubeChannelExtractionService>();
 
+// Discovers publicly visible regular videos and Shorts from YouTube channels.
+builder.Services.AddTransient<YouTubeVideoDiscoveryService>();
+
 // Configure ASP.NET Core Data Protection.
 // The application name ensures that the application uses a consistent
 // protection purpose across its instances.
-builder.Services
-    .AddDataProtection()
-    .SetApplicationName("SocialWebIntelligence");
+
+// Persists discovered YouTube videos against their channel profiles.
+builder.Services.AddScoped<YouTubeVideoPersistenceService>();
+
+
+// Persists discovered YouTube videos against their channel profiles.
+builder.Services.AddScoped<YouTubeVideoPersistenceService>();
+builder.Services.AddDataProtection().SetApplicationName("SocialWebIntelligence");
+
+
+
+
 
 // Register the social media token protection service.
 // Singleton lifetime is suitable because the service is stateless
 // and IDataProtector can be reused safely.
-builder.Services.AddSingleton<
-    ISocialTokenProtectionService,
-    SocialTokenProtectionService>();
+builder.Services.AddSingleton<ISocialTokenProtectionService, SocialTokenProtectionService>();
+
+
 
 
 // Add services to the container.

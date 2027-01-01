@@ -1,6 +1,7 @@
 ﻿
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
+using SocialWebIntelligence.Core.DTOs;
 using SocialWebIntelligence.Core.Entities;
 using SocialWebIntelligence.Infrastructure.Identity;
 using static Microsoft.EntityFrameworkCore.DbLoggerCategory.Database;
@@ -54,6 +55,12 @@ public class SocialWebIntelligenceDbContext : IdentityDbContext<ApplicationUser>
 
     public DbSet<YouTubeChannelProfile> YouTubeChannelProfiles =>
     Set<YouTubeChannelProfile>();
+
+    /// <summary>
+    /// Videos discovered from registered YouTube channels.
+    /// </summary>
+    public DbSet<YouTubeVideo> YouTubeVideos =>
+        Set<YouTubeVideo>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -492,6 +499,49 @@ public class SocialWebIntelligenceDbContext : IdentityDbContext<ApplicationUser>
             // Channel IDs should not be duplicated across registered
             // accounts within the same platform.
             entity.HasIndex(x => x.ChannelId);
+        });
+
+        // -------------------------------------------------------
+        // YouTube Video Configuration
+        // -------------------------------------------------------
+        modelBuilder.Entity<YouTubeVideo>(entity =>
+        {
+            // YouTube video IDs are globally unique and serve as the primary key.
+            entity.HasKey(x => x.VideoId);
+
+            entity.Property(x => x.VideoId)
+                .HasMaxLength(50)
+                .IsRequired();
+
+            entity.Property(x => x.Title)
+                .HasMaxLength(500)
+                .IsRequired();
+
+            entity.Property(x => x.Description)
+                .HasColumnType("longtext");
+
+            entity.Property(x => x.VideoUrl)
+                .HasMaxLength(2048)
+                .IsRequired();
+
+            entity.Property(x => x.ThumbnailUrl)
+                .HasMaxLength(2048);
+
+            // Preserve discovered videos when the channel profile is updated.
+            entity.HasOne(x => x.YouTubeChannelProfile)
+                .WithMany()
+                .HasForeignKey(x => x.YouTubeChannelProfileId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            // A channel must not contain duplicate records for the same video.
+            
+
+            // Supports retrieving the latest published videos of a channel.
+            entity.HasIndex(x => new
+            {
+                x.YouTubeChannelProfileId,
+                x.PublishedAt
+            });
         });
 
 

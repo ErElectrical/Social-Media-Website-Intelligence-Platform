@@ -30,6 +30,11 @@ public class SocialMediaController : Controller
     private readonly IConfiguration _configuration;
     private readonly YouTubeChannelExtractionService _youTubeChannelExtractionService;
     private readonly YouTubeChannelPersistenceService _youTubeChannelPersistenceService;
+    // Discovers publicly visible videos and Shorts from a YouTube channel.
+    private readonly YouTubeVideoDiscoveryService _youTubeVideoDiscoveryService;
+
+    // Inserts new video records and updates previously collected records.
+    private readonly YouTubeVideoPersistenceService _youTubeVideoPersistenceService;
     private readonly ILogger<SocialMediaController> _logger;
 
     //public SocialMediaController(
@@ -54,6 +59,8 @@ public class SocialMediaController : Controller
         YouTubeChannelExtractionService youTubeChannelExtractionService,
         YouTubeChannelPersistenceService youTubeChannelPersistenceService,
         IConfiguration configuration,
+        YouTubeVideoDiscoveryService youTubeVideoDiscoveryService,
+        YouTubeVideoPersistenceService youTubeVideoPersistenceService,
         ILogger<SocialMediaController> logger)
     {
         _context = context;
@@ -62,6 +69,8 @@ public class SocialMediaController : Controller
         _youTubeChannelExtractionService = youTubeChannelExtractionService;
         _youTubeChannelPersistenceService = youTubeChannelPersistenceService;
         _configuration = configuration;
+        _youTubeVideoDiscoveryService = youTubeVideoDiscoveryService;
+        _youTubeVideoPersistenceService = youTubeVideoPersistenceService;
         _logger = logger;
     }
 
@@ -358,12 +367,26 @@ public class SocialMediaController : Controller
 
         // Load the persisted YouTube profile separately from the account.
         // This allows collected information to remain visible on normal page visits.
-        if (account.Platform.Equals("YouTube", StringComparison.OrdinalIgnoreCase))
+        // Load the saved YouTube channel profile for this account.
+        if (account.Platform == "YouTube")
         {
-            ViewBag.PersistedChannelProfile = await _context.YouTubeChannelProfiles
+            var channelProfile = await _context.YouTubeChannelProfiles
                 .AsNoTracking()
-                .FirstOrDefaultAsync(
-                    x => x.SocialMediaAccountId == account.Id);
+                .FirstOrDefaultAsync(x => x.SocialMediaAccountId == account.Id);
+
+            ViewBag.PersistedChannelProfile = channelProfile;
+
+            // Videos are loaded through the profile ID belonging to this
+            // already-authorized social media account.
+            if (channelProfile != null)
+            {
+                ViewBag.PersistedVideos = await _context.YouTubeVideos
+                    .AsNoTracking()
+                    .Where(x => x.YouTubeChannelProfileId == channelProfile.Id)
+                    .OrderByDescending(x => x.PublishedAt)
+                    .Take(50)
+                    .ToListAsync();
+            }
         }
 
         ViewData["Title"] = account.AccountName;
@@ -507,7 +530,24 @@ public class SocialMediaController : Controller
                 channelProfileDto,
                 cancellationToken);
 
-            // STEP 4: Supply the results to the Details view.
+            // STEP 4: Discover the latest publicly visible videos and Shorts.
+            // The channel profile must be saved first because each video record
+            // references its database ID.
+            var discoveredVideos = await _youTubeVideoDiscoveryService
+                .DiscoverLatestVideosAsync(
+                    cdpEndpoint,
+                    account.ProfileUrl,
+                    maxVideos: 50,
+                    cancellationToken: cancellationToken);
+
+            // STEP 5: Insert new videos and update previously collected records.
+            var savedVideoCount = await _youTubeVideoPersistenceService.SaveAsync(
+                savedProfile,
+                discoveredVideos,
+                cancellationToken);
+
+
+            // STEP 6: Supply the results to the Details view.
             // The profile entity is supplied separately from the account
             // view model so the view can display the newly collected data.
             accountViewModel.AccountName = account.AccountName;
@@ -515,9 +555,16 @@ public class SocialMediaController : Controller
             ViewData["Title"] = account.AccountName;
             ViewBag.ExtractionResult = browserResult;
             ViewBag.PersistedChannelProfile = savedProfile;
+            // Make collection results available to the Details view.
+            ViewBag.DiscoveredVideoCount = discoveredVideos.Count;
+            ViewBag.SavedVideoCount = savedVideoCount;
+
+            //TempData["SuccessMessage"] =
+            //    "YouTube channel information extracted and saved successfully.";
 
             TempData["SuccessMessage"] =
-                "YouTube channel information extracted and saved successfully.";
+                $"YouTube channel information saved. " +
+                $"{savedVideoCount} video records inserted or updated.";
         }
         catch (OperationCanceledException)
             when (cancellationToken.IsCancellationRequested)

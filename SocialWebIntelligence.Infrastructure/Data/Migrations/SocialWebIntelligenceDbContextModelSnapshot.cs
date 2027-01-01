@@ -681,6 +681,51 @@ namespace SocialWebIntelligence.Infrastructure.Data.Migrations
                     b.ToTable("YouTubeChannelProfiles");
                 });
 
+            modelBuilder.Entity("SocialWebIntelligence.Core.Entities.YouTubeVideo", b =>
+                {
+                    b.Property<string>("VideoId")
+                        .HasMaxLength(50)
+                        .HasColumnType("varchar(50)");
+
+                    b.Property<string>("Description")
+                        .HasColumnType("longtext");
+
+                    b.Property<TimeSpan?>("Duration")
+                        .HasColumnType("time(6)");
+
+                    b.Property<bool>("IsShort")
+                        .HasColumnType("tinyint(1)");
+
+                    b.Property<DateTime?>("PublishedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<string>("ThumbnailUrl")
+                        .HasMaxLength(2048)
+                        .HasColumnType("varchar(2048)");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("varchar(500)");
+
+                    b.Property<long?>("TotalViews")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("VideoUrl")
+                        .IsRequired()
+                        .HasMaxLength(2048)
+                        .HasColumnType("varchar(2048)");
+
+                    b.Property<int>("YouTubeChannelProfileId")
+                        .HasColumnType("int");
+
+                    b.HasKey("VideoId");
+
+                    b.HasIndex("YouTubeChannelProfileId", "PublishedAt");
+
+                    b.ToTable("YouTubeVideos");
+                });
+
             modelBuilder.Entity("SocialWebIntelligence.Infrastructure.Identity.ApplicationUser", b =>
                 {
                     b.Property<string>("Id")
@@ -906,6 +951,17 @@ namespace SocialWebIntelligence.Infrastructure.Data.Migrations
                         .IsRequired();
 
                     b.Navigation("SocialMediaAccount");
+                });
+
+            modelBuilder.Entity("SocialWebIntelligence.Core.Entities.YouTubeVideo", b =>
+                {
+                    b.HasOne("SocialWebIntelligence.Core.Entities.YouTubeChannelProfile", "YouTubeChannelProfile")
+                        .WithMany()
+                        .HasForeignKey("YouTubeChannelProfileId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("YouTubeChannelProfile");
                 });
 
             modelBuilder.Entity("SocialWebIntelligence.Infrastructure.Identity.ApplicationUser", b =>

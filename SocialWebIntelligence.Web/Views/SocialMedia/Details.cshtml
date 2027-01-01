@@ -1,5 +1,12 @@
 ﻿@model SocialWebIntelligence.Web.ViewModels.SocialMedia.SocialMediaAccountListItemViewModel
 
+@using SocialWebIntelligence.Core.Entities
+
+@{
+    var youtubeVideos = ViewBag.PersistedVideos as List<YouTubeVideo>
+                        ?? new List<YouTubeVideo>();
+}
+
 @{
     ViewData["Title"] = "Account Details";
 
@@ -272,4 +279,90 @@
 
         </div>
     </div>
+}
+
+
+
+
+@if (Model.Platform == "YouTube")
+{
+    <hr class="my-4" />
+
+    <div class="d-flex justify-content-between align-items-center mb-3">
+        <h4>Latest YouTube Videos</h4>
+        <span class="badge bg-secondary">
+            @youtubeVideos.Count videos
+        </span>
+    </div>
+
+    @if (youtubeVideos.Any())
+    {
+        <div class="table-responsive">
+            <table class="table table-hover align-middle">
+                <thead>
+                    <tr>
+                        <th>Video</th>
+                        <th>Type</th>
+                        <th>Published (estimated)</th>
+                        <th>Duration</th>
+                        <th>Views</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var video in youtubeVideos)
+                    {
+                        <tr>
+                            <td>
+                                <div class="d-flex align-items-center gap-3">
+                                    @if (!string.IsNullOrWhiteSpace(video.ThumbnailUrl))
+                                    {
+                                        <img src="@video.ThumbnailUrl"
+                                             alt="Video thumbnail"
+                                             style="width: 120px; height: 68px; object-fit: cover;"
+                                             loading="lazy" />
+                                    }
+
+                                    <a href="@video.VideoUrl"
+                                       target="_blank"
+                                       rel="noopener noreferrer">
+                                        @video.Title
+                                    </a>
+                                </div>
+                            </td>
+
+                            <td>
+                                @if (video.IsShort)
+                                {
+                                    <span class="badge bg-info">Short</span>
+                                }
+                                else
+                                {
+                                    <span class="badge bg-secondary">Video</span>
+                                }
+                            </td>
+
+                            <td>
+                                @(video.PublishedAt?.ToString("dd MMM yyyy") ?? "Unknown")
+                            </td>
+
+                            <td>
+                                @(video.Duration?.ToString(@"hh\:mm\:ss") ?? "—")
+                            </td>
+
+                            <td>
+                                @(video.TotalViews?.ToString("N0") ?? "—")
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+    else
+    {
+        <div class="alert alert-info">
+            No YouTube videos have been collected for this channel yet.
+            Use the extraction option to collect videos.
+        </div>
+    }
 }
