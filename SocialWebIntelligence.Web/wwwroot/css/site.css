@@ -35,7 +35,7 @@ body {
    SocialWebIntelligence dashboard workspace
    ========================================================= */
 
-:root {
+/*:root {
     --sw-sidebar: #111c32;
     --sw-sidebar-hover: #1e2d49;
     --sw-page-bg: #f4f6fa;
@@ -44,6 +44,49 @@ body {
     --sw-muted: #78849a;
     --sw-border: #e8ecf2;
     --sw-accent: #4778e6;
+}*/
+
+/* =========================================================
+   Application theme variables
+   Light theme remains the default appearance.
+   Dark theme overrides these values using data-theme="dark".
+   ========================================================= */
+
+:root {
+    color-scheme: light;
+    --sw-sidebar: #111c32;
+    --sw-sidebar-hover: #1e2d49;
+    --sw-page-bg: #f4f6fa;
+    --sw-card-bg: #ffffff;
+    --sw-text: #18243a;
+    --sw-muted: #78849a;
+    --sw-border: #e8ecf2;
+    --sw-accent: #4778e6;
+    --sw-topbar-bg: #ffffff;
+    --sw-table-header-bg: #f8f9fc;
+    --sw-input-bg: #ffffff;
+    --sw-input-text: #18243a;
+    --sw-hover-bg: #f1f4f9;
+    --sw-shadow: rgba(20, 35, 60, 0.025);
+}
+
+/* Dark theme: centralized colors for the shared application layout. */
+html[data-theme="dark"] {
+    color-scheme: dark;
+    --sw-sidebar: #101827;
+    --sw-sidebar-hover: #263449;
+    --sw-page-bg: #111827;
+    --sw-card-bg: #1f2937;
+    --sw-text: #e5e7eb;
+    --sw-muted: #a1aab8;
+    --sw-border: #374151;
+    --sw-accent: #7da2ff;
+    --sw-topbar-bg: #1f2937;
+    --sw-table-header-bg: #273449;
+    --sw-input-bg: #273449;
+    --sw-input-text: #f3f4f6;
+    --sw-hover-bg: #303e52;
+    --sw-shadow: rgba(0, 0, 0, 0.15);
 }
 
 html,
@@ -212,7 +255,7 @@ body {
     justify-content: space-between;
     gap: 15px;
     padding: 13px 32px;
-    background: #ffffff;
+    background: var(--sw-topbar-bg);
     border-bottom: 1px solid var(--sw-border);
 }
 
@@ -288,7 +331,7 @@ body {
     border: 1px solid var(--sw-border);
     border-radius: 10px;
     background: var(--sw-card-bg);
-    box-shadow: 0 2px 8px rgba(20, 35, 60, 0.025);
+    box-shadow: 0 2px 8px var(--sw-shadow);
 }
 
 .kpi-label {
@@ -379,7 +422,7 @@ body {
 
     .dashboard-table th {
         padding: 12px 10px;
-        background: #f8f9fc;
+        background: var(--sw-table-header-bg);
         color: var(--sw-muted);
         font-size: 10px;
         font-weight: 700;
@@ -407,6 +450,103 @@ body {
     padding: 30px 15px !important;
     color: var(--sw-muted);
     text-align: center;
+}
+
+/* Compact theme selector in the application topbar. */
+.theme-selector {
+    width: 105px;
+    min-width: 105px;
+    font-size: 12px;
+    border-color: var(--sw-border);
+    background-color: var(--sw-card-bg);
+    color: var(--sw-text);
+}
+
+html[data-theme="dark"] .theme-selector {
+    color-scheme: dark;
+}
+
+/* =========================================================
+   Dark theme support for common Bootstrap and MVC components.
+   Keeps shared components readable across application modules.
+   ========================================================= */
+
+html[data-theme="dark"] body {
+    background: var(--sw-page-bg);
+    color: var(--sw-text);
+}
+
+html[data-theme="dark"] .topbar,
+html[data-theme="dark"] .dashboard-card,
+html[data-theme="dark"] .app-footer {
+    background-color: var(--sw-card-bg);
+    border-color: var(--sw-border);
+}
+
+html[data-theme="dark"] .dashboard-table {
+    --bs-table-bg: var(--sw-card-bg);
+    --bs-table-color: var(--sw-text);
+    --bs-table-border-color: var(--sw-border);
+    --bs-table-striped-bg: #263449;
+    --bs-table-hover-bg: var(--sw-hover-bg);
+    --bs-table-hover-color: var(--sw-text);
+}
+
+    html[data-theme="dark"] .dashboard-table th {
+        color: var(--sw-muted);
+    }
+
+html[data-theme="dark"] .form-control,
+html[data-theme="dark"] .form-select,
+html[data-theme="dark"] .form-control-plaintext {
+    background-color: var(--sw-input-bg);
+    color: var(--sw-input-text);
+    border-color: var(--sw-border);
+}
+
+    html[data-theme="dark"] .form-control::placeholder {
+        color: var(--sw-muted);
+    }
+
+    html[data-theme="dark"] .form-control:focus,
+    html[data-theme="dark"] .form-select:focus {
+        background-color: var(--sw-input-bg);
+        color: var(--sw-input-text);
+        border-color: var(--sw-accent);
+    }
+
+html[data-theme="dark"] .card,
+html[data-theme="dark"] .modal-content,
+html[data-theme="dark"] .dropdown-menu,
+html[data-theme="dark"] .list-group-item {
+    background-color: var(--sw-card-bg);
+    color: var(--sw-text);
+    border-color: var(--sw-border);
+}
+
+html[data-theme="dark"] .dropdown-item {
+    color: var(--sw-text);
+}
+
+    html[data-theme="dark"] .dropdown-item:hover {
+        background-color: var(--sw-hover-bg);
+        color: var(--sw-text);
+    }
+
+html[data-theme="dark"] .text-dark {
+    color: var(--sw-text) !important;
+}
+
+html[data-theme="dark"] .text-muted {
+    color: var(--sw-muted) !important;
+}
+
+html[data-theme="dark"] .bg-white {
+    background-color: var(--sw-card-bg) !important;
+}
+
+html[data-theme="dark"] .border {
+    border-color: var(--sw-border) !important;
 }
 
 /* Keep the workspace usable on tablets and mobile screens. */

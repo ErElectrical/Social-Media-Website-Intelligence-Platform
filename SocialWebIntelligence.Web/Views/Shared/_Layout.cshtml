@@ -8,6 +8,22 @@
     <link rel="stylesheet" href="~/lib/bootstrap/dist/css/bootstrap.min.css" />
     <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
     <link rel="stylesheet" href="~/SocialWebIntelligence.Web.styles.css" asp-append-version="true" />
+
+    <script>
+        // Apply the saved theme before the page renders to avoid a light-theme flash.
+        (function () {
+            const savedTheme = localStorage.getItem("sw-theme") || "system";
+            const validThemes = ["system", "light", "dark"];
+            const theme = validThemes.includes(savedTheme) ? savedTheme : "system";
+
+            const prefersDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
+            const resolvedTheme = theme === "system"
+                ? (prefersDark ? "dark" : "light")
+                : theme;
+
+            document.documentElement.setAttribute("data-theme", resolvedTheme);
+        })();
+    </script>
 </head>
 
 <body>
@@ -109,12 +125,18 @@
                 </div>
 
                 <div class="topbar-right">
-                    @* <span class="environment-label">Website Intelligence</span> *@
-
                     <span class="environment-label">
                         @ViewData["ModuleName"]
                     </span>
 
+                    @* Allows each user to choose a theme without changing other users' preferences. *@
+                    <select id="themeSelector"
+                            class="form-select form-select-sm theme-selector"
+                            aria-label="Choose application theme">
+                        <option value="system">System</option>
+                        <option value="light">Light</option>
+                        <option value="dark">Dark</option>
+                    </select>
 
                     <div class="user-avatar">SW</div>
                 </div>
@@ -137,4 +159,40 @@
 </body>
 </html>
 
+
+<script>
+    document.addEventListener("DOMContentLoaded", function () {
+        const selector = document.getElementById("themeSelector");
+
+        if (!selector) return;
+
+        const savedTheme = localStorage.getItem("sw-theme") || "system";
+        selector.value = savedTheme;
+
+        function applyTheme(theme) {
+            const prefersDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
+
+            const resolvedTheme = theme === "system"
+                ? (prefersDark ? "dark" : "light")
+                : theme;
+
+            document.documentElement.setAttribute("data-theme", resolvedTheme);
+        }
+
+        selector.addEventListener("change", function () {
+            const selectedTheme = selector.value;
+
+            localStorage.setItem("sw-theme", selectedTheme);
+            applyTheme(selectedTheme);
+        });
+
+        // Update the appearance when the OS theme changes while System is selected.
+        window.matchMedia("(prefers-color-scheme: dark)")
+            .addEventListener("change", function () {
+                if (selector.value === "system") {
+                    applyTheme("system");
+                }
+            });
+    });
+</script>
 
