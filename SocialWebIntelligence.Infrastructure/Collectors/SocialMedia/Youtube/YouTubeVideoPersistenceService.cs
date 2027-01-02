@@ -35,7 +35,7 @@ public sealed class YouTubeVideoPersistenceService
     /// Saves discovered videos for an existing YouTube channel profile.
     /// Returns the number of inserted or updated records.
     /// </summary>
-    public async Task<int> SaveAsync(
+    public async Task<(int Inserted, int Updated)> SaveAsync(
         YouTubeChannelProfile channelProfile,
         IReadOnlyCollection<YouTubeVideoDTO> videoDtos,
         CancellationToken cancellationToken = default)
@@ -63,7 +63,7 @@ public sealed class YouTubeVideoPersistenceService
             .ToList();
 
         if (validVideos.Count == 0)
-            return 0;
+            return (0,0);
 
         var videoIds = validVideos
             .Select(x => x.VideoId.Trim())
@@ -77,6 +77,8 @@ public sealed class YouTubeVideoPersistenceService
                 x => x.VideoId,
                 cancellationToken);
 
+        int insertedRecords = 0;
+        int updatedRecords = 0;
         int affectedRecords = 0;
 
         foreach (var dto in validVideos)
@@ -90,6 +92,8 @@ public sealed class YouTubeVideoPersistenceService
                 // Update metadata while preserving the existing record.
                 MapVideo(existing, dto);
                 existing.YouTubeChannelProfileId = channelProfile.Id;
+
+                updatedRecords++;
             }
             else
             {
@@ -103,6 +107,8 @@ public sealed class YouTubeVideoPersistenceService
                 MapVideo(video, dto);
 
                 _dbContext.YouTubeVideos.Add(video);
+
+                insertedRecords++;
             }
 
             affectedRecords++;
@@ -111,7 +117,7 @@ public sealed class YouTubeVideoPersistenceService
         // Save all inserts and updates together.
         await _dbContext.SaveChangesAsync(cancellationToken);
 
-        return affectedRecords;
+        return (insertedRecords, updatedRecords);
     }
 
     /// <summary>

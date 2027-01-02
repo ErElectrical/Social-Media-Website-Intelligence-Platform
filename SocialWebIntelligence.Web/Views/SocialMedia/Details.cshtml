@@ -14,7 +14,17 @@
     var shortsVideos = youtubeVideos
         .Where(x => x.IsShort)
         .ToList();
+
+
 }
+
+
+@{
+    var collectionAttempts =
+        ViewBag.CollectionAttempts as List<SocialMediaCollectionAttempt>
+        ?? new List<SocialMediaCollectionAttempt>();
+}
+
 
 @{
     ViewData["Title"] = "Account Details";
@@ -194,6 +204,98 @@
         }
     </div>
 </div>
+
+
+
+<div class="card mt-4">
+    <div class="card-header d-flex justify-content-between align-items-center">
+        <div>
+            <h5 class="mb-0">Collection History</h5>
+            <small class="text-muted">
+                Recent collection activity for this account
+            </small>
+        </div>
+        <span class="badge bg-secondary">
+            @collectionAttempts.Count attempts
+        </span>
+    </div>
+
+    <div class="card-body">
+        @if (!collectionAttempts.Any())
+        {
+            <p class="text-muted mb-0">
+                No collection attempts recorded yet.
+            </p>
+        }
+        else
+        {
+            <div class="table-responsive">
+                <table class="table table-hover align-middle">
+                    <thead>
+                        <tr>
+                            <th>Started</th>
+                            <th>Duration</th>
+                            <th>Status</th>
+                            <th>Discovered</th>
+                            <th>Inserted</th>
+                            <th>Updated</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var attempt in collectionAttempts)
+                        {
+                            var duration = attempt.CompletedAt.HasValue
+                            ? attempt.CompletedAt.Value - attempt.StartedAt
+                            : (TimeSpan?)null;
+
+                            var statusClass = attempt.Status switch
+                            {
+                                "Succeeded" => "bg-success",
+                                "Partial" => "bg-warning text-dark",
+                                "Failed" => "bg-danger",
+                                "Running" => "bg-primary",
+                                _ => "bg-secondary"
+                            };
+
+                            <tr>
+                                <td>
+                                    @attempt.StartedAt.ToLocalTime().ToString("dd MMM yyyy HH:mm:ss")
+                                    
+                                </td>
+                                <td>
+                                    @(duration.HasValue
+                                                                ? duration.Value.ToString(@"hh\:mm\:ss")
+                                                                : "In progress")
+                        </td>
+                        <td>
+                            <span class="badge @statusClass">
+                                @attempt.Status
+                            </span>
+                        </td>
+                        <td>@attempt.RecordsDiscovered</td>
+                        <td>@attempt.RecordsInserted</td>
+                        <td>@attempt.RecordsUpdated</td>
+                    </tr>
+
+                    @if (!string.IsNullOrWhiteSpace(attempt.FailureReason))
+                            {
+                                <tr>
+                                    <td colspan="6">
+                                        <small class="text-danger">
+                                            <strong>Reason:</strong>
+                                            @attempt.FailureReason
+                                        </small>
+                                    </td>
+                                </tr>
+                            }
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+    </div>
+</div>
+
 
 
 @if (channelProfile != null &&

@@ -62,6 +62,13 @@ public class SocialWebIntelligenceDbContext : IdentityDbContext<ApplicationUser>
     public DbSet<YouTubeVideo> YouTubeVideos =>
         Set<YouTubeVideo>();
 
+    /// <summary>
+    /// Stores collection execution history for registered social media accounts.
+    /// Each record represents one complete collection attempt.
+    /// </summary>
+    public DbSet<SocialMediaCollectionAttempt> SocialMediaCollectionAttempts
+        => Set<SocialMediaCollectionAttempt>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
@@ -542,6 +549,34 @@ public class SocialWebIntelligenceDbContext : IdentityDbContext<ApplicationUser>
                 x.YouTubeChannelProfileId,
                 x.PublishedAt
             });
+        });
+
+
+        // Configure collection history for social media accounts.
+        modelBuilder.Entity<SocialMediaCollectionAttempt>(entity =>
+        {
+            entity.HasKey(x => x.Id);
+
+            // Each collection attempt belongs to one registered social media account.
+            // Deleting an account also deletes its collection history.
+            entity.HasOne(x => x.SocialMediaAccount)
+                .WithMany()
+                .HasForeignKey(x => x.SocialMediaAccountId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            // Supports efficient collection-history queries for an account.
+            entity.HasIndex(x => new
+            {
+                x.SocialMediaAccountId,
+                x.StartedAt
+            });
+
+            entity.Property(x => x.Status)
+                .IsRequired()
+                .HasMaxLength(30);
+
+            entity.Property(x => x.FailureReason)
+                .HasMaxLength(2000);
         });
 
 

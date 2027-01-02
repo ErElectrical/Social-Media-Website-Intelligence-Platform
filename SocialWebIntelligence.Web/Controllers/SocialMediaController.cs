@@ -390,6 +390,17 @@ public class SocialMediaController : Controller
             }
         }
 
+
+        // Load recent collection attempts for this authorized social media account.
+        // The account ID filter prevents history from other accounts being exposed.
+        ViewBag.CollectionAttempts = await _context.SocialMediaCollectionAttempts
+            .AsNoTracking()
+            .Where(x => x.SocialMediaAccountId == id)
+            .OrderByDescending(x => x.StartedAt)
+            .Take(20)
+            .ToListAsync();
+
+
         ViewData["Title"] = account.AccountName;
         ViewData["ModuleName"] = "Social Media Intelligence";
 
@@ -505,6 +516,23 @@ public class SocialMediaController : Controller
 
             return View("Details", accountViewModel);
         }
+        // Create a collection-history record before starting browser automation.
+        // Saving it separately ensures that even an unsuccessful collection
+        // can be recorded in the database.
+        var collectionAttempt = new SocialMediaCollectionAttempt
+        {
+            SocialMediaAccountId = account.Id,
+            StartedAt = DateTime.UtcNow,
+            Status = "Running"
+        };
+
+        _context.SocialMediaCollectionAttempts.Add(collectionAttempt);
+
+        await _context.SaveChangesAsync(cancellationToken);
+
+        // Tracks whether the channel profile was successfully persisted.
+        // This determines whether a later failure should be Partial or Failed.
+        bool channelProfileSaved = false;
 
         try
         {
@@ -531,6 +559,10 @@ public class SocialMediaController : Controller
                 channelProfileDto,
                 cancellationToken);
 
+            // The channel profile is now safely persisted.
+            // If subsequent video collection fails, the attempt will be Partial.
+            channelProfileSaved = true;
+
             // STEP 4: Discover the latest publicly visible videos and Shorts.
             // The channel profile must be saved first because each video record
             // references its database ID.
@@ -542,10 +574,21 @@ public class SocialMediaController : Controller
                     cancellationToken: cancellationToken);
 
             // STEP 5: Insert new videos and update previously collected records.
-            var savedVideoCount = await _youTubeVideoPersistenceService.SaveAsync(
+            // Persist discovered videos and receive separate insert/update counts.
+            var videoPersistenceResult = await _youTubeVideoPersistenceService.SaveAsync(
                 savedProfile,
                 discoveredVideos,
                 cancellationToken);
+
+            // Update collection statistics after video persistence succeeds.
+            collectionAttempt.RecordsDiscovered = discoveredVideos.Count;
+            collectionAttempt.RecordsInserted = videoPersistenceResult.Inserted;
+            collectionAttempt.RecordsUpdated = videoPersistenceResult.Updated;
+
+            collectionAttempt.Status = "Succeeded";
+            collectionAttempt.CompletedAt = DateTime.UtcNow;
+
+            await _context.SaveChangesAsync(cancellationToken); ;
 
 
             // STEP 6: Supply the results to the Details view.
@@ -558,27 +601,71 @@ public class SocialMediaController : Controller
             ViewBag.PersistedChannelProfile = savedProfile;
             // Make collection results available to the Details view.
             ViewBag.DiscoveredVideoCount = discoveredVideos.Count;
-            ViewBag.SavedVideoCount = savedVideoCount;
+            ViewBag.SavedVideoCount = (videoPersistenceResult.Inserted + videoPersistenceResult.Updated);
 
             //TempData["SuccessMessage"] =
             //    "YouTube channel information extracted and saved successfully.";
 
             TempData["SuccessMessage"] =
-                $"YouTube channel information saved. " +
-                $"{savedVideoCount} video records inserted or updated.";
+               $"{videoPersistenceResult.Inserted} new videos inserted and " +
+                $"{videoPersistenceResult.Updated} existing videos updated.";
         }
         catch (OperationCanceledException)
-            when (cancellationToken.IsCancellationRequested)
+        when (cancellationToken.IsCancellationRequested)
         {
-            // Preserve request cancellation instead of reporting it as
-            // an ordinary extraction or database failure.
+            // A cancelled operation may already have saved its channel profile.
+            // Preserve that information in the collection history.
+            collectionAttempt.Status = channelProfileSaved
+                ? "Partial"
+                : "Failed";
+
+            collectionAttempt.CompletedAt = DateTime.UtcNow;
+            collectionAttempt.FailureReason = "Collection was cancelled.";
+
+            // The original HTTP request token is cancelled, so use an independent
+            // token for the best-effort attempt-status update.
+            try
+            {
+                await _context.SaveChangesAsync(CancellationToken.None);
+            }
+            catch (Exception saveException)
+            {
+                _logger.LogError(
+                    saveException,
+                    "Could not update cancelled collection attempt {AttemptId}.",
+                    collectionAttempt.Id);
+            }
+
             throw;
         }
         catch (Exception ex)
         {
-            // Keep detailed exception information in server logs.
-            // Do not expose internal exception messages or infrastructure
-            // details to the browser.
+            // A saved channel profile means the collection partially succeeded,
+            // even if subsequent video discovery or persistence failed.
+            collectionAttempt.Status = channelProfileSaved
+                ? "Partial"
+                : "Failed";
+
+            collectionAttempt.CompletedAt = DateTime.UtcNow;
+
+            // Keep the full error internally for diagnostics, with a bounded
+            // database value so exceptionally long messages cannot exceed the column.
+            collectionAttempt.FailureReason = ex.Message.Length > 2000
+                ? ex.Message[..2000]
+                : ex.Message;
+
+            try
+            {
+                await _context.SaveChangesAsync(CancellationToken.None);
+            }
+            catch (Exception saveException)
+            {
+                _logger.LogError(
+                    saveException,
+                    "Could not update failed collection attempt {AttemptId}.",
+                    collectionAttempt.Id);
+            }
+
             _logger.LogError(
                 ex,
                 "YouTube extraction or persistence failed for social media account {AccountId}.",

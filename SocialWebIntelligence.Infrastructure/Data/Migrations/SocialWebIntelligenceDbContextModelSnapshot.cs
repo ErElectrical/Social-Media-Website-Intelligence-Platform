@@ -471,6 +471,48 @@ namespace SocialWebIntelligence.Infrastructure.Data.Migrations
                     b.ToTable("SocialMediaAccounts");
                 });
 
+            modelBuilder.Entity("SocialWebIntelligence.Core.Entities.SocialMediaCollectionAttempt", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime?>("CompletedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<string>("FailureReason")
+                        .HasMaxLength(2000)
+                        .HasColumnType("varchar(2000)");
+
+                    b.Property<int>("RecordsDiscovered")
+                        .HasColumnType("int");
+
+                    b.Property<int>("RecordsInserted")
+                        .HasColumnType("int");
+
+                    b.Property<int>("RecordsUpdated")
+                        .HasColumnType("int");
+
+                    b.Property<int>("SocialMediaAccountId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("StartedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("varchar(30)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("SocialMediaAccountId", "StartedAt");
+
+                    b.ToTable("SocialMediaCollectionAttempts");
+                });
+
             modelBuilder.Entity("SocialWebIntelligence.Core.Entities.WebsiteCollection", b =>
                 {
                     b.Property<int>("Id")
@@ -907,6 +949,17 @@ namespace SocialWebIntelligence.Infrastructure.Data.Migrations
                         .HasForeignKey("ClientId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("SocialWebIntelligence.Core.Entities.SocialMediaCollectionAttempt", b =>
+                {
+                    b.HasOne("SocialWebIntelligence.Core.Entities.SocialMediaAccount", "SocialMediaAccount")
+                        .WithMany()
+                        .HasForeignKey("SocialMediaAccountId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("SocialMediaAccount");
                 });
 
             modelBuilder.Entity("SocialWebIntelligence.Core.Entities.WebsiteCollection", b =>
