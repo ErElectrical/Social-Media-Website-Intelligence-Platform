@@ -383,7 +383,8 @@ public class SocialMediaController : Controller
                 ViewBag.PersistedVideos = await _context.YouTubeVideos
                     .AsNoTracking()
                     .Where(x => x.YouTubeChannelProfileId == channelProfile.Id)
-                    .OrderByDescending(x => x.PublishedAt)
+                    .OrderByDescending(x => x.PublishedAt.HasValue)
+                    .ThenByDescending(x => x.PublishedAt)
                     .Take(50)
                     .ToListAsync();
             }
@@ -537,7 +538,7 @@ public class SocialMediaController : Controller
                 .DiscoverLatestVideosAsync(
                     cdpEndpoint,
                     account.ProfileUrl,
-                    maxVideos: 50,
+                    maxVideosPerType: 25,
                     cancellationToken: cancellationToken);
 
             // STEP 5: Insert new videos and update previously collected records.

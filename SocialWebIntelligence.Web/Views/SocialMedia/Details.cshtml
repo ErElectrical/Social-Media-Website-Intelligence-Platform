@@ -5,6 +5,15 @@
 @{
     var youtubeVideos = ViewBag.PersistedVideos as List<YouTubeVideo>
                         ?? new List<YouTubeVideo>();
+
+    // Separate the two YouTube content types for dashboard summaries.
+    var regularVideos = youtubeVideos
+        .Where(x => !x.IsShort)
+        .ToList();
+
+    var shortsVideos = youtubeVideos
+        .Where(x => x.IsShort)
+        .ToList();
 }
 
 @{
@@ -171,15 +180,87 @@
                 <dd class="col-md-9">@result.Html</dd> *@
             </dl>
 
-            <h6 class="mt-3">Visible Page Text</h6>
+            <details class="mt-3">
+                <summary class="text-primary" style="cursor: pointer;">
+                    View extracted page text (diagnostics)
+                </summary>
 
-            <div class="border rounded p-3"
-                 style="max-height: 400px; overflow-y: auto; white-space: pre-wrap; overflow-wrap: anywhere;">
-                @result.VisibleText
-            </div>
+                <div class="border rounded p-3 mt-2"
+                     style="max-height: 400px; overflow-y: auto;
+                    white-space: pre-wrap; overflow-wrap: anywhere;">
+                    @result.VisibleText
+                </div>
+            </details>
         }
     </div>
 </div>
+
+
+@if (channelProfile != null &&
+     Model.Platform.Equals("YouTube", StringComparison.OrdinalIgnoreCase))
+{
+    // These cards distinguish channel-wide statistics from records
+    // actually collected and stored by this application.
+    <div class="row g-3 mt-3">
+
+        <div class="col-sm-6 col-xl-3">
+            <div class="card h-100 border-0 shadow-sm">
+                <div class="card-body">
+                    <div class="text-muted small mb-2">
+                        <i class="bi bi-people me-1"></i>
+                        Subscribers
+                    </div>
+                    <h3 class="mb-0">
+                        @(channelProfile.SubscriberCountDisplay
+                                            ?? channelProfile.SubscriberCount?.ToString("N0")
+                                            ?? "—")
+                                               </h3>
+                                           </div>
+                                       </div>
+                                   </div>
+
+        <div class="col-sm-6 col-xl-3">
+            <div class="card h-100 border-0 shadow-sm">
+                <div class="card-body">
+                    <div class="text-muted small mb-2">
+                        <i class="bi bi-collection-play me-1"></i>
+                        Channel Videos
+                    </div>
+                    <h3 class="mb-0">
+                        @(channelProfile.VideoCountDisplay
+                                            ?? channelProfile.VideoCount?.ToString("N0")
+                                            ?? "—")
+                </h3>
+            </div>
+        </div>
+    </div>
+
+        <div class="col-sm-6 col-xl-3">
+            <div class="card h-100 border-0 shadow-sm">
+                <div class="card-body">
+                    <div class="text-muted small mb-2">
+                        <i class="bi bi-play-btn me-1"></i>
+                        Regular Videos Collected
+                    </div>
+                    <h3 class="mb-0">@regularVideos.Count</h3>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-sm-6 col-xl-3">
+            <div class="card h-100 border-0 shadow-sm">
+                <div class="card-body">
+                    <div class="text-muted small mb-2">
+                        <i class="bi bi-play-circle me-1"></i>
+                        Shorts Collected
+                    </div>
+                    <h3 class="mb-0">@shortsVideos.Count</h3>
+                </div>
+            </div>
+        </div>
+
+    </div>
+}
 
 @if (channelProfile != null)
 {
@@ -196,7 +277,12 @@
     -->
     <div class="card mt-4">
         <div class="card-header bg-transparent py-3">
-            <h5 class="mb-0">YouTube Channel Profile</h5>
+            <div>
+                <h5 class="mb-0">Channel Profile</h5>
+                <small class="text-muted">
+                    Information collected from YouTube
+                </small>
+            </div>
         </div>
 
         <div class="card-body">
@@ -271,8 +357,7 @@
 
                 <dt class="col-md-3">Last Collected</dt>
                 <dd class="col-md-9">
-                    @channelProfile.LastCollectedAt.ToLocalTime()
-                    .ToString("dd MMM yyyy HH:mm")
+                    @channelProfile.LastCollectedAt.ToLocalTime().ToString("dd MMM yyyy HH:mm")
                 </dd>
 
             </dl>
@@ -284,85 +369,298 @@
 
 
 
-@if (Model.Platform == "YouTube")
+
+@if (Model.Platform.Equals("YouTube", StringComparison.OrdinalIgnoreCase))
 {
-    <hr class="my-4" />
+    <!--
+        YOUTUBE VIDEO LIBRARY
 
-    <div class="d-flex justify-content-between align-items-center mb-3">
-        <h4>Latest YouTube Videos</h4>
-        <span class="badge bg-secondary">
-            @youtubeVideos.Count videos
-        </span>
-    </div>
+        PURPOSE:
+        Displays collected regular videos and Shorts in one searchable table.
 
-    @if (youtubeVideos.Any())
-    {
-        <div class="table-responsive">
-            <table class="table table-hover align-middle">
-                <thead>
-                    <tr>
-                        <th>Video</th>
-                        <th>Type</th>
-                        <th>Published (estimated)</th>
-                        <th>Duration</th>
-                        <th>Views</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    @foreach (var video in youtubeVideos)
-                    {
+        EXTENSION POINT:
+        Additional filters and pagination can be added without changing
+        the underlying collection or persistence services.
+    -->
+    <div class="card mt-4" id="youtubeVideoLibrary">
+
+        <div class="card-header bg-transparent py-3">
+            <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+                <h5 class="mb-0">Collected Content</h5>
+
+                <span class="badge bg-secondary" id="videoRecordCount">
+                    @youtubeVideos.Count records
+                </span>
+            </div>
+        </div>
+
+        <div class="card-body">
+
+            <!-- Content type filters -->
+            <div class="d-flex flex-wrap gap-2 mb-3">
+                <button type="button"
+                        class="btn btn-primary btn-sm"
+                        data-video-filter="all"
+                        aria-pressed="true">
+                    All (@youtubeVideos.Count)
+                </button>
+
+                <button type="button"
+                        class="btn btn-outline-primary btn-sm"
+                        data-video-filter="video"
+                        aria-pressed="false">
+                    Videos (@regularVideos.Count)
+                </button>
+
+                <button type="button"
+                        class="btn btn-outline-primary btn-sm"
+                        data-video-filter="short"
+                        aria-pressed="false">
+                    Shorts (@shortsVideos.Count)
+                </button>
+            </div>
+
+            <!-- Search and sorting controls -->
+            <div class="row g-2 mb-3">
+
+                <div class="col-md-8">
+                    <input type="search"
+                           id="videoSearch"
+                           class="form-control"
+                           placeholder="Search videos by title..."
+                           autocomplete="off" />
+                </div>
+
+                <div class="col-md-4">
+                    <select id="videoSort" class="form-select">
+                        <option value="newest">Newest first</option>
+                        <option value="oldest">Oldest first</option>
+                        <option value="views">Highest views first</option>
+                    </select>
+                </div>
+
+            </div>
+
+            <!-- Video table -->
+            <div class="table-responsive">
+
+                <table class="table table-hover align-middle mb-0"
+                       id="youtubeVideoTable">
+
+                    <thead>
                         <tr>
-                            <td>
-                                <div class="d-flex align-items-center gap-3">
-                                    @if (!string.IsNullOrWhiteSpace(video.ThumbnailUrl))
-                                    {
-                                        <img src="@video.ThumbnailUrl"
-                                             alt="Video thumbnail"
-                                             style="width: 120px; height: 68px; object-fit: cover;"
-                                             loading="lazy" />
-                                    }
-
-                                    <a href="@video.VideoUrl"
-                                       target="_blank"
-                                       rel="noopener noreferrer">
-                                        @video.Title
-                                    </a>
-                                </div>
-                            </td>
-
-                            <td>
-                                @if (video.IsShort)
-                                {
-                                    <span class="badge bg-info">Short</span>
-                                }
-                                else
-                                {
-                                    <span class="badge bg-secondary">Video</span>
-                                }
-                            </td>
-
-                            <td>
-                                @(video.PublishedAt?.ToString("dd MMM yyyy") ?? "Unknown")
-                            </td>
-
-                            <td>
-                                @(video.Duration?.ToString(@"hh\:mm\:ss") ?? "—")
-                            </td>
-
-                            <td>
-                                @(video.TotalViews?.ToString("N0") ?? "—")
-                            </td>
+                            <th>Video</th>
+                            <th>Type</th>
+                            <th>Published</th>
+                            <th>Duration</th>
+                            <th>Views</th>
                         </tr>
+                    </thead>
+
+                    <tbody>
+
+                        @foreach (var video in youtubeVideos)
+                        {
+                            <tr data-video-row
+                                data-type="@(video.IsShort ? "short" : "video")"
+                                data-title="@video.Title"
+                                data-published="@(video.PublishedAt?.Ticks ?? 0)"
+                                data-views="@video.TotalViews.GetValueOrDefault()">
+
+                                <td>
+                                    <div class="d-flex align-items-center gap-3">
+
+                                        @if (!string.IsNullOrWhiteSpace(video.ThumbnailUrl))
+                                        {
+                                            <a href="@video.VideoUrl"
+                                               target="_blank"
+                                               rel="noopener noreferrer">
+
+                                                <img src="@video.ThumbnailUrl"
+                                                     alt="Video thumbnail"
+                                                     loading="lazy"
+                                                     style="width:120px;height:68px;object-fit:cover;" />
+                                            </a>
+                                        }
+
+                                        <a href="@video.VideoUrl"
+                                           target="_blank"
+                                           rel="noopener noreferrer"
+                                           class="text-decoration-none">
+                                            @video.Title
+                                            <i class="bi bi-box-arrow-up-right small"></i>
+                                        </a>
+
+                                    </div>
+                                </td>
+
+                                <td>
+                                    @if (video.IsShort)
+                                    {
+                                        <span class="badge bg-info text-dark">Short</span>
+                                    }
+                                    else
+                                    {
+                                        <span class="badge bg-secondary">Video</span>
+                                    }
+                                </td>
+
+                                <td>
+                                    @(video.PublishedAt?.ToString("dd MMM yyyy") ?? "Unknown")
+                                </td>
+
+                                <td>
+                                    @(video.Duration?.ToString(@"hh\:mm\:ss") ?? "—")
+                                </td>
+
+                                <td>
+                                    @(video.TotalViews?.ToString("N0") ?? "—")
+                                </td>
+
+                            </tr>
+                        }
+
+                    </tbody>
+
+                </table>
+
+            </div>
+
+            <div id="videoNoResults"
+                 class="alert alert-light text-center mt-3 mb-0"
+                 hidden>
+                No videos match the selected filter or search.
+            </div>
+
+        </div>
+    </div>
+}
+
+
+
+
+
+@section Scripts {
+    <script>
+        /*
+         * YouTube Account Details
+         *
+         * PURPOSE:
+         * Provides client-side filtering, searching and sorting for
+         * collected YouTube videos without additional server requests.
+         */
+
+        document.addEventListener("DOMContentLoaded", function () {
+
+            const library = document.getElementById("youtubeVideoLibrary");
+
+            // Other platform account pages do not contain this library.
+            if (!library) {
+                return;
+            }
+
+            const searchInput = document.getElementById("videoSearch");
+            const sortSelect = document.getElementById("videoSort");
+            const tableBody = document.querySelector("#youtubeVideoTable tbody");
+            const filterButtons = library.querySelectorAll("[data-video-filter]");
+            const noResults = document.getElementById("videoNoResults");
+            const recordCount = document.getElementById("videoRecordCount");
+
+            // Keep the original rows available for filtering and sorting.
+            const videoRows = Array.from(
+                tableBody.querySelectorAll("[data-video-row]")
+            );
+
+            let activeFilter = "all";
+
+            function updateVideoLibrary() {
+
+                const searchTerm = searchInput.value.trim().toLowerCase();
+                const sortMode = sortSelect.value;
+
+                // Apply content-type and title filters.
+                const visibleRows = videoRows.filter(function (row) {
+
+                    const typeMatches =
+                        activeFilter === "all" ||
+                        row.dataset.type === activeFilter;
+
+                    const titleMatches =
+                        row.dataset.title.toLowerCase().includes(searchTerm);
+
+                    const shouldDisplay = typeMatches && titleMatches;
+
+                    row.hidden = !shouldDisplay;
+
+                    return shouldDisplay;
+                });
+
+                // Sort the matching records.
+                visibleRows.sort(function (a, b) {
+
+                    const dateA = Number(a.dataset.published);
+                    const dateB = Number(b.dataset.published);
+
+                    const viewsA = Number(a.dataset.views);
+                    const viewsB = Number(b.dataset.views);
+
+                    switch (sortMode) {
+
+                        case "oldest":
+                            if (dateA === 0) return 1;
+                            if (dateB === 0) return -1;
+                            return dateA - dateB;
+
+                        case "views":
+                            return viewsB - viewsA;
+
+                        case "newest":
+                        default:
+                            if (dateA === 0) return 1;
+                            if (dateB === 0) return -1;
+                            return dateB - dateA;
                     }
-                </tbody>
-            </table>
-        </div>
-    }
-    else
-    {
-        <div class="alert alert-info">
-            No YouTube videos have been collected for this channel yet.
-            Use the extraction option to collect videos.
-        </div>
-    }
+                });
+
+                // Reorder visible rows without recreating their HTML.
+                visibleRows.forEach(function (row) {
+                    tableBody.appendChild(row);
+                });
+
+                noResults.hidden = visibleRows.length > 0;
+
+                recordCount.textContent =
+                    visibleRows.length + " of " + videoRows.length + " records";
+            }
+
+            // Handle All, Videos and Shorts filter buttons.
+            filterButtons.forEach(function (button) {
+
+                button.addEventListener("click", function () {
+
+                    activeFilter = button.dataset.videoFilter;
+
+                    filterButtons.forEach(function (item) {
+
+                        const isActive =
+                            item.dataset.videoFilter === activeFilter;
+
+                        item.classList.toggle("btn-primary", isActive);
+                        item.classList.toggle("btn-outline-primary", !isActive);
+
+                        item.setAttribute("aria-pressed", isActive.toString());
+                    });
+
+                    updateVideoLibrary();
+                });
+            });
+
+            // Update the table when search or sorting changes.
+            searchInput.addEventListener("input", updateVideoLibrary);
+            sortSelect.addEventListener("change", updateVideoLibrary);
+
+            // Apply the default sorting on initial page load.
+            updateVideoLibrary();
+        });
+    </script>
 }

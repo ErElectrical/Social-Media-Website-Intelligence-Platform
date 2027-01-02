@@ -32,12 +32,15 @@ public sealed class YouTubeVideoDiscoveryService
     }
 
     /// <summary>
-    /// Discovers up to 50 videos from a channel, including Shorts.
+    /// Discovers up to 25 regular videos and 25 Shorts from a channel.
+    ///
+    /// Each content type is collected independently so that a channel
+    /// with many regular videos cannot exclude its Shorts from the results.
     /// </summary>
     public async Task<List<YouTubeVideoDTO>> DiscoverLatestVideosAsync(
         string cdpEndpoint,
         string channelUrl,
-        int maxVideos = 50,
+        int maxVideosPerType = 25,
         CancellationToken cancellationToken = default)
     {
         if (string.IsNullOrWhiteSpace(channelUrl))
@@ -47,43 +50,55 @@ public sealed class YouTubeVideoDiscoveryService
                 nameof(channelUrl));
         }
 
-        if (maxVideos < 1 || maxVideos > 50)
+        if (maxVideosPerType < 1 || maxVideosPerType > 25)
         {
             throw new ArgumentOutOfRangeException(
-                nameof(maxVideos),
-                "Maximum videos must be between 1 and 50.");
+                nameof(maxVideosPerType),
+                "Maximum videos per type must be between 1 and 25.");
         }
 
         var normalizedChannelUrl = NormalizeChannelUrl(channelUrl);
 
-        var videoTasks = new[]
-        {
-            CollectVideosFromPageAsync(
-                cdpEndpoint,
-                $"{normalizedChannelUrl}/videos",
-                false,
-                cancellationToken),
+        // Collect regular videos and Shorts independently.
+        // Each task has its own limit and content-type identification.
+        var regularVideosTask = CollectVideosFromPageAsync(
+            cdpEndpoint,
+            $"{normalizedChannelUrl}/videos",
+            false,
+            cancellationToken);
 
-            CollectVideosFromPageAsync(
-                cdpEndpoint,
-                $"{normalizedChannelUrl}/shorts",
-                true,
-                cancellationToken)
-        };
+        var shortsTask = CollectVideosFromPageAsync(
+            cdpEndpoint,
+            $"{normalizedChannelUrl}/shorts",
+            true,
+            cancellationToken);
 
-        var results = await Task.WhenAll(videoTasks);
+        await Task.WhenAll(regularVideosTask, shortsTask);
 
         cancellationToken.ThrowIfCancellationRequested();
 
-        // A video should only be stored once, even if YouTube exposes
-        // it through more than one channel tab.
-        return results
-            .SelectMany(x => x)
+        // Keep the latest available records from each category separately.
+        var regularVideos = regularVideosTask.Result
             .Where(x => !string.IsNullOrWhiteSpace(x.VideoId))
             .GroupBy(x => x.VideoId)
             .Select(group => group.First())
             .OrderByDescending(x => x.PublishedAt ?? DateTime.MinValue)
-            .Take(maxVideos)
+            .Take(maxVideosPerType)
+            .ToList();
+
+        var shorts = shortsTask.Result
+            .Where(x => !string.IsNullOrWhiteSpace(x.VideoId))
+            .GroupBy(x => x.VideoId)
+            .Select(group => group.First())
+            .OrderByDescending(x => x.PublishedAt ?? DateTime.MinValue)
+            .Take(maxVideosPerType)
+            .ToList();
+
+        // Combine the two independent collections.
+        // Do not apply another global Take(), because that would
+        // reintroduce the original category imbalance.
+        return regularVideos
+            .Concat(shorts)
             .ToList();
     }
 
